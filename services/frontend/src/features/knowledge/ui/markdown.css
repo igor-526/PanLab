@@ -1,0 +1,93 @@
+@import '@milkdown/crepe/theme/common/prosemirror.css';
+@import '@milkdown/crepe/theme/common/reset.css';
+@import '@milkdown/crepe/theme/common/list-item.css';
+@import '@milkdown/crepe/theme/common/table.css';
+@import '@milkdown/crepe/theme/common/link-tooltip.css';
+@import '@milkdown/crepe/theme/common/top-bar.css';
+@import '@milkdown/crepe/theme/common/placeholder.css';
+
+.article-content .milkdown {
+  --crepe-color-background: var(--card);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--card);
+  --crepe-color-surface-low: var(--muted);
+  --crepe-color-on-surface: var(--foreground);
+  --crepe-color-on-surface-variant: var(--muted-foreground);
+  --crepe-color-outline: var(--muted-foreground);
+  --crepe-color-primary: var(--ring);
+  --crepe-color-secondary: var(--accent);
+  --crepe-color-on-secondary: var(--foreground);
+  --crepe-color-inverse: var(--primary);
+  --crepe-color-on-inverse: var(--primary-foreground);
+  --crepe-color-inline-code: var(--foreground);
+  --crepe-color-error: var(--destructive);
+  --crepe-color-hover: var(--muted);
+  --crepe-color-selected: var(--accent);
+  --crepe-color-inline-area: var(--muted);
+  --crepe-base-font-size: 16px;
+  --crepe-font-title: 'Manrope Variable', sans-serif;
+  --crepe-font-default: 'Inter Variable', sans-serif;
+  --crepe-font-code: ui-monospace, monospace;
+  --crepe-shadow-1: 0 1px 4px var(--border);
+  --crepe-shadow-2: 0 4px 16px var(--border);
+  --crepe-editor-focus-outline: 2px solid var(--ring);
+  border-radius: 0 0 16px 16px;
+  .milkdown-top-bar {
+    top: calc(57px + env(safe-area-inset-top));
+    z-index: 5;
+    padding: 0 4px;
+  }
+  input:focus-visible,
+  button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  .ProseMirror {
+    padding: 20px clamp(16px, 4vw, 64px);
+    min-height: 52dvh;
+    outline-offset: -3px;
+    border-radius: inherit;
+    overflow-wrap: anywhere;
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      font-weight: 650;
+      line-height: 1.35;
+      margin-top: 1em;
+    }
+    h1 {
+      font-size: 2rem;
+    }
+    h2 {
+      font-size: 1.5rem;
+    }
+    h3 {
+      font-size: 1.25rem;
+    }
+    h4,
+    h5,
+    h6 {
+      font-size: 1.125rem;
+    }
+    > :first-child {
+      margin-top: 0;
+    }
+    pre {
+      overflow: auto;
+      background: var(--muted);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    a {
+      color: var(--info);
+    }
+  }
+  @media (min-width: 640px) {
+    .milkdown-top-bar {
+      top: calc(65px + env(safe-area-inset-top));
+    }
+  }
+}

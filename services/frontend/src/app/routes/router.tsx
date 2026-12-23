@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import {
   createRootRoute,
   lazyRouteComponent,
@@ -60,6 +61,12 @@ const routeTree = root.addChildren([
     getParentRoute: () => root,
     path: '/profile',
     component: lazyRouteComponent(() => import('@/features/profile'), 'ProfilePage'),
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/knowledge',
+    validateSearch: z.object({ article: z.uuid().optional().catch(undefined) }),
+    component: lazyRouteComponent(() => import('@/features/knowledge'), 'KnowledgePage'),
   }),
   createRoute({ getParentRoute: () => root, path: '/cosmetics', component: CosmeticsPage }),
 ])

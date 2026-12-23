@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Sparkles } from 'lucide-react'
+import { BookOpen, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Logo } from '@/ui/Logo'
 
@@ -16,7 +16,7 @@ export function MainLayout({ name, children }: { name: string; children: ReactNo
       <header className="sticky top-0 z-10 border-b bg-card pt-[env(safe-area-inset-top)]">
         <nav
           aria-label="Основная навигация"
-          className="flex h-14 items-center gap-3 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:h-16 sm:gap-8 sm:px-8"
+          className="flex h-14 items-center gap-1 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:h-16 sm:gap-3 sm:px-8"
         >
           <Link
             to="/cosmetics"
@@ -28,9 +28,17 @@ export function MainLayout({ name, children }: { name: string; children: ReactNo
           </Link>
           <Link
             to="/cosmetics"
-            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] px-3 font-semibold hover:bg-muted aria-[current=page]:bg-accent sm:min-h-10 sm:px-4"
+            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] px-1.5 text-xs sm:text-sm font-semibold hover:bg-muted aria-[current=page]:bg-accent sm:min-h-10 sm:px-4"
           >
-            <Sparkles aria-hidden size={18} strokeWidth={1.75} /> Косметика
+            <Sparkles className="hidden sm:block" aria-hidden size={18} strokeWidth={1.75} />{' '}
+            Косметика
+          </Link>
+          <Link
+            to="/knowledge"
+            activeOptions={{ includeSearch: false }}
+            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] px-1.5 text-xs font-semibold hover:bg-muted aria-[current=page]:bg-accent sm:min-h-10 sm:px-4 sm:text-sm"
+          >
+            <BookOpen className="hidden sm:block" aria-hidden size={18} /> База знаний
           </Link>
           <Link
             to="/profile"

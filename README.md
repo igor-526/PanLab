@@ -13,7 +13,8 @@ curl -fsS http://localhost:8809/health
 ```
 
 Откройте [PanLab](http://localhost:8810). После входа появится пустой раздел
-«Косметика». Нажмите на имя пользователя, чтобы открыть профиль, выбрать
+«Косметика». В разделе «База знаний» можно вести личные статьи в Markdown,
+раскладывать их по папкам и редактировать визуально. Нажмите на имя пользователя, чтобы открыть профиль, выбрать
 тему или установить приложение. Ответ сервиса проверки состояния —
 `{"status":"ok"}`. Документация API доступна по адресу
 [localhost:8809/docs](http://localhost:8809/docs).
@@ -29,6 +30,7 @@ curl -fsS http://localhost:8809/health
 ## Документация
 
 - [Устройство backend, авторизация и сидирование](docs/instructions/backend.md)
+- [API базы знаний](docs/instructions/backend.md#api-базы-знаний)
 - [Команды Make](docs/instructions/makefile.md)
 - [Контракт health](docs/instructions/api-health.md) и [проверка запущенного сервиса](docs/instructions/smoke.md)
 - [Запуск и проверка frontend](docs/instructions/frontend.md) и [дизайн-система](docs/branding/design.md)

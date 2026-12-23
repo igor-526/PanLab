@@ -1,6 +1,5 @@
 import asyncio
 from collections.abc import AsyncGenerator
-from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import UUID
 
@@ -9,32 +8,18 @@ import pytest
 from httpx2 import ASGITransport, AsyncClient
 from pydantic import ValidationError
 from sqlalchemy import func, select, update
-from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 import main
-from models import metadata, users, workspaces
+from models import users, workspaces
 from repositories.workspace_repository import WorkspaceRepository
 from settings import Settings
 from utils import database
-from utils.passwords import Passwords
 
 BASE = "https://panlab.example/api/auth/"
 LOGIN = {"email": "ivan@example.com", "password": "test-password"}
 REG = {**LOGIN, "first_name": "Иван", "last_name": "Иванов", "middle_name": "Иванович"}
 PROFILE = {"uuid", "email", "first_name", "last_name", "middle_name", "workspace_uuid", "created_at"}
-
-
-@pytest.fixture
-async def db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncEngine]:
-    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/auth.sqlite")
-    async with engine.begin() as conn:
-        await conn.run_sync(metadata.create_all)
-    monkeypatch.setattr(database, "_engine", engine)
-    monkeypatch.setattr(Passwords, "iterations", 1000)
-    try:
-        yield engine
-    finally:
-        await engine.dispose()
 
 
 @pytest.fixture

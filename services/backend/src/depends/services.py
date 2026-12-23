@@ -2,11 +2,23 @@ from typing import Annotated
 
 from fastapi import Depends
 
-from core.protocols.repositories import UserRepositoryProtocol, WorkspaceRepositoryProtocol
+from core.protocols.repositories import (
+    ArticleRepositoryProtocol,
+    FolderRepositoryProtocol,
+    UserRepositoryProtocol,
+    WorkspaceRepositoryProtocol,
+)
 from core.protocols.utils import PasswordProtocol, TokenProtocol
-from core.services import AuthService, ProfileService, RegistrationService, SessionService
+from core.services import (
+    ArticleService,
+    AuthService,
+    FolderService,
+    ProfileService,
+    RegistrationService,
+    SessionService,
+)
 
-from .repositories import get_users, get_workspaces
+from .repositories import get_articles, get_folders, get_users, get_workspaces
 from .utils import get_passwords, get_tokens
 
 
@@ -39,3 +51,11 @@ def get_session_service(
     tokens: Annotated[TokenProtocol, Depends(get_tokens)],
 ) -> SessionService:
     return SessionService(users, tokens)
+
+
+def get_folder_service(folders: Annotated[FolderRepositoryProtocol, Depends(get_folders)]) -> FolderService:
+    return FolderService(folders)
+
+
+def get_article_service(articles: Annotated[ArticleRepositoryProtocol, Depends(get_articles)]) -> ArticleService:
+    return ArticleService(articles)

@@ -23,16 +23,26 @@ def test_documented_responses() -> None:
         "/api/auth/change-password",
         "/api/auth/refresh",
         "/api/auth/logout",
+        "/api/knowledge/articles",
+        "/api/knowledge/articles/{article_id}",
+        "/api/knowledge/articles/{article_id}/rename",
+        "/api/knowledge/articles/move",
+        "/api/knowledge/articles/delete",
+        "/api/knowledge/folders",
+        "/api/knowledge/folders/{folder_id}/rename",
+        "/api/knowledge/folders/move",
+        "/api/knowledge/folders/delete",
     }
     assert set(schema["paths"]["/api/auth/me"]) == {"get", "post"}
     assert "HTTPValidationError" not in schema["components"]["schemas"]
     assert set(schema["components"]["schemas"]["ErrorResponse"]["properties"]) == {"detail"}
     for path, methods in schema["paths"].items():
-        for operation in methods.values():
+        for method, operation in methods.items():
             responses = operation["responses"]
-            success = "204" if path.endswith(("/refresh", "/logout", "/change-password")) else "200"
+            empty = path.endswith(("/refresh", "/logout", "/change-password", "/rename", "/delete", "/move"))
+            success = "204" if empty or (method == "post" and path.endswith("/{article_id}")) else "200"
             expected = {success, "400"}
-            if path.endswith(("/login", "/me", "/change-password", "/refresh")):
+            if path.startswith("/api/knowledge/") or path.endswith(("/login", "/me", "/change-password", "/refresh")):
                 expected.add("401")
             assert set(responses) == expected, path
             if success == "204":
