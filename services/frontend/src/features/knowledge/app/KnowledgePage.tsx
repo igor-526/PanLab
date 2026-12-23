@@ -32,9 +32,9 @@ export function KnowledgePage() {
   const error = folders.error ?? articles.error
   const current = rows.find((row) => row.resource === 'articles' && row.uuid === article)
   return (
-    <div className="grid items-start gap-4 p-4 md:grid-cols-[minmax(19rem,26%)_minmax(0,1fr)] md:gap-6 md:p-6 lg:p-8">
+    <div className="grid gap-4 p-4 md:h-full md:grid-rows-1 md:grid-cols-[minmax(19rem,26%)_minmax(0,1fr)] md:gap-6 md:p-6 lg:p-8">
       <aside
-        className={`${article ? 'hidden' : 'flex'} min-w-0 flex-col rounded-2xl border bg-card p-4 md:sticky md:top-24 md:flex md:max-h-[calc(100dvh-8rem)] md:min-h-96`}
+        className={`${article ? 'hidden' : 'flex'} min-w-0 flex-col rounded-2xl border bg-card p-4 md:flex md:overflow-auto`}
       >
         {error ? (
           <div role="alert" className="space-y-3">
@@ -81,14 +81,14 @@ export function KnowledgePage() {
         />
       )}
       {article ? (
-        <div className="min-w-0">
+        <div className="min-h-0 min-w-0">
           <Button className="mb-2 px-1 md:hidden" variant="ghost" onClick={() => open()}>
             <ChevronLeft aria-hidden />К дереву
           </Button>
           <Article key={article} uuid={article} name={current?.name} onEditing={setEditing} />
         </div>
       ) : (
-        <section className="hidden min-h-96 place-items-center rounded-2xl border bg-card md:grid">
+        <section className="hidden place-items-center rounded-2xl border bg-card md:grid md:overflow-auto">
           <div className="p-6 text-center">
             <BookOpen className="mx-auto mb-5 size-12 rounded-xl bg-accent p-3" aria-hidden />
             <h2>Откройте статью</h2>

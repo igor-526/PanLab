@@ -172,4 +172,11 @@ test('коллекция, колонки, редакторы и системны
   }
   await expect(page.getByText('Пока нет средств')).toBeVisible()
   await expect(button('Меню колонки ' + renamed)).toBeVisible()
+  if (mobile) {
+    await page.setViewportSize({ width: 375, height: 320 })
+    const end = page.getByText(/Добавьте первое средство/)
+    await end.scrollIntoViewIfNeeded()
+    await expect(end).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('navigation')).toBeInViewport({ ratio: 1 })
+  }
 })

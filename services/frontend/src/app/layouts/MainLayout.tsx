@@ -1,7 +1,10 @@
 import { Link } from '@tanstack/react-router'
-import { BookOpen, Sparkles } from 'lucide-react'
+import { BookOpen, Sparkles, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Logo } from '@/ui/Logo'
+
+const sectionLink =
+  'flex min-h-11 min-w-14 items-center justify-center gap-2 rounded-xl px-4 font-semibold hover:bg-muted aria-[current=page]:bg-accent md:min-h-10 md:rounded-[10px]'
 
 export function MainLayout({ name, children }: { name: string; children: ReactNode }) {
   const initials = name
@@ -12,50 +15,42 @@ export function MainLayout({ name, children }: { name: string; children: ReactNo
     .join('')
     .toLocaleUpperCase('ru')
   return (
-    <>
-      <header className="sticky top-0 z-10 border-b bg-card pt-[env(safe-area-inset-top)]">
-        <nav
-          aria-label="Основная навигация"
-          className="flex h-14 items-center gap-1 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:h-16 sm:gap-3 sm:px-8"
+    <div className="flex h-[calc(100dvh-env(safe-area-inset-bottom))] flex-col pt-[env(safe-area-inset-top)]">
+      <nav
+        aria-label="Основная навигация"
+        className="order-last flex h-16 shrink-0 items-center justify-around gap-3 border-t bg-card pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] md:order-first md:justify-start md:border-t-0 md:border-b md:px-8"
+      >
+        <Link
+          to="/cosmetics"
+          aria-label="PanLab"
+          className="hidden min-h-11 shrink-0 items-center rounded-lg md:flex"
         >
-          <Link
-            to="/cosmetics"
-            aria-label="PanLab"
-            className="flex min-h-11 min-w-11 shrink-0 items-center rounded-lg"
+          <Logo />
+        </Link>
+        <Link to="/cosmetics" className={sectionLink}>
+          <Sparkles aria-hidden size={20} strokeWidth={1.75} />
+          <span className="sr-only md:not-sr-only">Косметика</span>
+        </Link>
+        <Link to="/knowledge" activeOptions={{ includeSearch: false }} className={sectionLink}>
+          <BookOpen aria-hidden size={20} />
+          <span className="sr-only md:not-sr-only">База знаний</span>
+        </Link>
+        <Link
+          to="/profile"
+          aria-label={`Профиль, ${name}`}
+          className="flex min-h-11 min-w-14 items-center justify-center gap-3 rounded-xl px-4 font-medium hover:bg-muted aria-[current=page]:bg-accent md:ml-auto md:min-w-0 md:rounded-full md:pr-1.5 md:aria-[current=page]:bg-muted"
+        >
+          <UserRound aria-hidden size={20} className="md:hidden" />
+          <span className="hidden max-w-64 truncate md:block">{name}</span>
+          <span
+            aria-hidden
+            className="hidden size-8 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold md:grid"
           >
-            <Logo className="hidden sm:block" />
-            <Logo compact className="sm:hidden" />
-          </Link>
-          <Link
-            to="/cosmetics"
-            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] px-1.5 text-xs sm:text-sm font-semibold hover:bg-muted aria-[current=page]:bg-accent sm:min-h-10 sm:px-4"
-          >
-            <Sparkles className="hidden sm:block" aria-hidden size={18} strokeWidth={1.75} />{' '}
-            Косметика
-          </Link>
-          <Link
-            to="/knowledge"
-            activeOptions={{ includeSearch: false }}
-            className="inline-flex min-h-11 items-center gap-2 rounded-[10px] px-1.5 text-xs font-semibold hover:bg-muted aria-[current=page]:bg-accent sm:min-h-10 sm:px-4 sm:text-sm"
-          >
-            <BookOpen className="hidden sm:block" aria-hidden size={18} /> База знаний
-          </Link>
-          <Link
-            to="/profile"
-            aria-label={`Профиль, ${name}`}
-            className="ml-auto flex min-h-11 min-w-11 items-center justify-center gap-3 rounded-full px-1.5 font-medium hover:bg-muted aria-[current=page]:bg-muted sm:pl-4"
-          >
-            <span className="hidden max-w-64 truncate sm:block">{name}</span>
-            <span
-              aria-hidden
-              className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-xs font-semibold"
-            >
-              {initials}
-            </span>
-          </Link>
-        </nav>
-      </header>
-      <main>{children}</main>
-    </>
+            {initials}
+          </span>
+        </Link>
+      </nav>
+      <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+    </div>
   )
 }

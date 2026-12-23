@@ -148,7 +148,7 @@ export function Tree({
           </Button>
         </div>
       ) : (
-        <ul aria-label="Папки и статьи" className="min-h-0 overflow-auto p-1">
+        <ul aria-label="Папки и статьи" className="min-h-12 overflow-auto p-1">
           {rows.map((row) => {
             if (row.ancestors.some((id) => closed.includes(id))) return null
             const folder = row.resource === 'folders'

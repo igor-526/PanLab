@@ -77,11 +77,42 @@ test('регистрация, профиль, настройки, восстан
   await expect(page.getByRole('button', { name: 'Добавить средство' })).toBeVisible()
   await snapshot('cosmetics')
   const profile = page.getByRole('link', { name: /Профиль,/ })
-  await profile.focus()
+  const nav = page.getByRole('navigation', { name: 'Основная навигация' })
+  const cosmetics = nav.getByRole('link', { name: 'Косметика' })
+  const knowledge = nav.getByRole('link', { name: 'База знаний' })
+  await expect(cosmetics).toHaveAttribute('aria-current', 'page')
+  await expect(profile).toHaveAccessibleName('Профиль, Анна Миронова')
+  const viewport = page.viewportSize()!
+  for (const width of [768, 767, viewport.width]) {
+    await page.setViewportSize({ width, height: viewport.height })
+    const mobile = width < 768
+    await expect(nav.getByRole('link')).toHaveCount(mobile ? 3 : 4)
+    await expect(nav.getByRole('link', { name: 'PanLab' })).toHaveCount(mobile ? 0 : 1)
+    const bounds = await nav.boundingBox()
+    expect(mobile ? bounds!.y + bounds!.height : bounds!.y).toBe(mobile ? viewport.height : 0)
+    for (const link of [cosmetics, knowledge, profile]) {
+      await expect(link.locator('svg')).toHaveCount(1)
+      if (mobile) await expect(link.locator('svg')).toBeVisible()
+    }
+  }
+  await knowledge.focus()
+  await page.keyboard.press('Tab')
+  await expect(profile).toBeFocused()
+  await expect(profile).toHaveCSS('outline-style', 'solid')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/profile$/)
   await expect(input('email')).toHaveValue(address)
+  await expect(profile).toHaveAttribute('aria-current', 'page')
   await snapshot('profile')
+  if (info.project.name === 'mobile') {
+    await button('Выйти').scrollIntoViewIfNeeded()
+    await expect(button('Выйти')).toBeInViewport({ ratio: 1 })
+    const bounds = (await nav.boundingBox())!
+    expect(bounds.y + bounds.height).toBe(viewport.height)
+    expect(
+      await button('Выйти').evaluate((el) => el.getBoundingClientRect().bottom),
+    ).toBeLessThanOrEqual(bounds.y)
+  }
   await page.emulateMedia({ colorScheme: 'dark' })
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await snapshot('profile-dark')

@@ -33,7 +33,7 @@
   --crepe-editor-focus-outline: 2px solid var(--ring);
   border-radius: 0 0 16px 16px;
   .milkdown-top-bar {
-    top: calc(57px + env(safe-area-inset-top));
+    top: 0;
     z-index: 5;
     padding: 0 4px;
   }
@@ -85,9 +85,20 @@
       color: var(--info);
     }
   }
-  @media (min-width: 640px) {
-    .milkdown-top-bar {
-      top: calc(65px + env(safe-area-inset-top));
+}
+
+@media (min-width: 48rem) {
+  .article-content,
+  .article-content > div {
+    height: 100%;
+  }
+  .article-content .milkdown {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    .ProseMirror {
+      flex: 1;
+      min-height: 0;
     }
   }
 }

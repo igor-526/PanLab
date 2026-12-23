@@ -41,8 +41,8 @@ export function Article({
       </div>
     )
   return (
-    <article className="min-h-96 rounded-2xl border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
+    <article className="min-h-96 rounded-2xl border bg-card md:flex md:h-full md:min-h-0 md:flex-col md:overflow-auto">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b p-4 sm:px-6">
         <h2 className="min-w-0 wrap-anywhere">{name ?? query.data.name}</h2>
         {editing ? (
           <div className="flex items-center gap-1">
@@ -92,7 +92,7 @@ export function Article({
       {!editing && !query.data.markdown ? (
         <p className="p-6 text-muted-foreground">Статья пока пуста.</p>
       ) : (
-        <div inert={save.isPending}>
+        <div inert={save.isPending} className="md:min-h-48 md:flex-1 md:overflow-auto">
           <Suspense
             fallback={
               <p role="status" className="p-6">
