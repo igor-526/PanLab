@@ -1,0 +1,175 @@
+import { randomUUID } from 'node:crypto'
+import { test, expect, type Locator } from '@playwright/test'
+import type { TableData } from '../src/types/table'
+
+test.use({ timezoneId: 'Europe/Moscow' })
+test('коллекция, колонки, редакторы и системный часовой пояс', async ({ page }, info) => {
+  test.setTimeout(100000)
+  const mobile = info.project.name === 'mobile'
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const dialog = page.getByRole('dialog')
+  const table = page.getByRole('table')
+  const api = '/api/cosmetics'
+  const data = async (): Promise<TableData> => (await page.request.get(api)).json()
+  const click = async (target: Locator) => {
+    await target.evaluate((el) => el.scrollIntoView({ inline: 'end' }))
+    await target.click()
+  }
+  const cell = (title: string) =>
+    table
+      .locator('tbody tr')
+      .first()
+      .getByRole('button', { name: new RegExp('^' + title + '(,|$)') })
+  const menu = async (title: string, action: string) => {
+    await click(button('Меню колонки ' + title))
+    await page.getByRole('menuitem', { name: action }).click()
+  }
+  const submit = async (name: string) => {
+    await dialog.getByRole('button', { name }).click()
+    await expect(dialog).toBeHidden()
+  }
+  const edit = async (title: string, value: string, how = 'Enter') => {
+    await click(cell(title))
+    const input = page.getByRole('textbox', { name: title })
+    await input.fill(value)
+    if (how === 'outside') await page.getByRole('heading').first().click()
+    else if (how === 'save') await button('Сохранить').click()
+    else await input.press(how)
+    await expect(input).toBeHidden()
+  }
+  await page.clock.setFixedTime(new Date('2027-01-01T09:00:00Z'))
+  await page.goto('/register')
+  for (const [field, value] of Object.entries({
+    first_name: 'Анна',
+    last_name: 'Волкова',
+    email: randomUUID() + '@example.com',
+    password: randomUUID(),
+  }))
+    await page.locator('input[name="' + field + '"]').fill(value)
+  await button('Создать аккаунт').click()
+  await expect(page.getByText('Пока нет средств')).toBeVisible()
+  await button('Добавить средство').click()
+  await dialog.getByLabel('Наименование').fill('Крем')
+  await submit('Создать')
+  await edit('Наименование', 'Крем для рук', 'save')
+  await edit('Наименование', 'Не сохранять', 'Escape')
+  await page.reload()
+  await expect(cell('Наименование')).toHaveText('Крем для рук')
+  for (const [title, key] of [
+    ['Объём, мл', 'obem_ml'],
+    ['Объём мл', 'obem_ml_2'],
+  ] as const) {
+    await button('Добавить колонку').click()
+    await dialog.getByLabel('Название').fill(title)
+    await dialog.getByLabel('Тип').selectOption('integer')
+    await dialog.getByLabel('Подсказка').last().fill('Миллилитры')
+    await dialog.getByLabel('Жирный').last().check({ force: true })
+    await expect(dialog.locator('code')).toHaveText(key)
+    await submit('Создать')
+  }
+  const before = await data()
+  const first = before.columns[1]!
+  const { title, type, header, cell: style, editable, fill } = first
+  const body = { title, type, header, cell: style, editable, fill }
+  const typeChange = () =>
+    page.request.post(api + '/columns/' + first.uuid, { data: { ...body, type: 'text' } })
+  expect((await typeChange()).status()).toBe(400)
+  await edit('Объём, мл', '75')
+  await edit('Объём мл', '50')
+  expect((await typeChange()).status()).toBe(400)
+  await menu(title, 'Переименовать')
+  const renamed = 'Объём упаковки, мл'
+  await dialog.getByLabel('Название').fill(renamed)
+  await submit('Сохранить')
+  expect(
+    (
+      await page.request.post(before.rows[0]!.endpoints.obem_ml!, { data: { obem_ml: 3 } })
+    ).status(),
+  ).toBe(400)
+  expect((await data()).rows[0]!.values).toMatchObject({ obem_upakovki_ml: 75, obem_ml_2: 50 })
+  await menu(renamed, 'Настройки')
+  await expect(dialog.getByLabel('Тип')).toBeDisabled()
+  await dialog.getByLabel('Разрешить редактирование').uncheck()
+  await dialog.getByLabel('Курсив').last().check({ force: true })
+  await submit('Сохранить')
+  await expect(cell(renamed)).toBeDisabled()
+  await expect(cell(renamed)).toHaveText('75')
+  for (const [title, type] of [
+    ['Текст', 'text'],
+    ['Вес', 'decimal'],
+    ['Есть', 'boolean'],
+    ['Момент', 'datetime'],
+    ['Дата', 'date'],
+    ['Время', 'time'],
+  ]) {
+    const response = await page.request.post(api + '/columns', {
+      data: { ...body, title, type, cell: { ...style, hint: '' } },
+    })
+    expect(response.status()).toBe(204)
+  }
+  await page.reload()
+  const long = 'Длинное название средства для зимнего ухода'
+  await edit('Текст', long, 'outside')
+  await expect(cell('Текст')).toHaveText(long)
+  if (!mobile) {
+    await cell('Текст').hover()
+    await expect(page.getByRole('tooltip')).toHaveText(long)
+  }
+  await click(cell('Текст'))
+  await expect(page.getByRole('textbox')).toHaveValue(long)
+  await page.keyboard.press('Escape')
+  await edit('Вес', '12,5')
+  await expect(cell('Вес')).toHaveText('12,5')
+  for (const state of ['да', 'нет', 'да']) {
+    await click(cell('Есть'))
+    await expect(cell('Есть')).toHaveAccessibleName('Есть, ' + state)
+  }
+  await click(cell('Момент'))
+  await dialog.getByLabel('Дата').fill('2027-01-01')
+  await dialog.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await dialog.getByLabel('Время').fill('01:15')
+  await submit('Сохранить')
+  await expect(cell('Момент')).toHaveText('сегодня в 01:15')
+  await click(cell('Момент'))
+  await dialog.getByLabel('Время').fill('01:30')
+  await submit('Сохранить')
+  await click(cell('Время'))
+  await dialog.getByLabel('Время').fill('01:15')
+  await submit('Сохранить')
+  await click(cell('Дата'))
+  await dialog.getByLabel('Дата').fill('2026-12-31')
+  await submit('Сохранить')
+  await expect(cell('Дата')).toHaveText('вчера')
+  expect(Object.values((await data()).rows[0]!.values)).toEqual(
+    expect.arrayContaining(['22:15', '2026-12-31', '2026-12-31T22:30:00Z']),
+  )
+  const middle = table.getByRole('columnheader', { name: /Объём мл/ })
+  await expect(middle).toHaveAttribute('draggable', String(!mobile))
+  if (mobile) await click(button('Меню колонки Объём мл'))
+  else await middle.click({ button: 'right' })
+  await page.getByRole('menuitemcheckbox').click()
+  await expect(middle).toHaveCSS('position', 'sticky')
+  const region = page.getByRole('region', { name: 'Коллекция средств' })
+  await region.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+  await expect(middle).toBeInViewport()
+  await expect(cell('Наименование')).toBeInViewport()
+  await region.evaluate((el) => (el.scrollLeft = 0))
+  if (!mobile) {
+    await middle.dragTo(table.getByRole('columnheader', { name: /Объём упаковки/ }))
+    await expect.poll(async () => (await data()).columns[1]?.key).toBe('obem_ml_2')
+  }
+  for (const action of ['Отмена', 'Удалить']) {
+    await menu('Объём мл', 'Удалить колонку')
+    await submit(action)
+  }
+  await expect(cell('Объём мл')).toHaveCount(0)
+  await expect(cell(renamed)).toHaveText('75')
+  for (const action of ['Отмена', 'Удалить']) {
+    await button('Меню строки Крем для рук').click()
+    await page.getByRole('menuitem', { name: 'Удалить средство' }).click()
+    await submit(action)
+  }
+  await expect(page.getByText('Пока нет средств')).toBeVisible()
+  await expect(button('Меню колонки ' + renamed)).toBeVisible()
+})

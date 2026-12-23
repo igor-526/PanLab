@@ -4,6 +4,8 @@ from fastapi import Depends
 
 from core.protocols.repositories import (
     ArticleRepositoryProtocol,
+    CosmeticColumnRepositoryProtocol,
+    CosmeticRepositoryProtocol,
     FolderRepositoryProtocol,
     UserRepositoryProtocol,
     WorkspaceRepositoryProtocol,
@@ -12,13 +14,17 @@ from core.protocols.utils import PasswordProtocol, TokenProtocol
 from core.services import (
     ArticleService,
     AuthService,
+    CosmeticCellService,
+    CosmeticColumnService,
+    CosmeticService,
+    CosmeticTableService,
     FolderService,
     ProfileService,
     RegistrationService,
     SessionService,
 )
 
-from .repositories import get_articles, get_folders, get_users, get_workspaces
+from .repositories import get_articles, get_cosmetic_columns, get_cosmetics, get_folders, get_users, get_workspaces
 from .utils import get_passwords, get_tokens
 
 
@@ -59,3 +65,27 @@ def get_folder_service(folders: Annotated[FolderRepositoryProtocol, Depends(get_
 
 def get_article_service(articles: Annotated[ArticleRepositoryProtocol, Depends(get_articles)]) -> ArticleService:
     return ArticleService(articles)
+
+
+def get_cosmetic_service(rows: Annotated[CosmeticRepositoryProtocol, Depends(get_cosmetics)]) -> CosmeticService:
+    return CosmeticService(rows)
+
+
+def get_cosmetic_column_service(
+    columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+) -> CosmeticColumnService:
+    return CosmeticColumnService(columns)
+
+
+def get_cosmetic_cell_service(
+    rows: Annotated[CosmeticRepositoryProtocol, Depends(get_cosmetics)],
+    columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+) -> CosmeticCellService:
+    return CosmeticCellService(rows, columns)
+
+
+def get_cosmetic_table_service(
+    rows: Annotated[CosmeticRepositoryProtocol, Depends(get_cosmetics)],
+    columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+) -> CosmeticTableService:
+    return CosmeticTableService(rows, columns)

@@ -11,14 +11,19 @@ export class ApiError extends Error {
 
 const errorResponse = z.object({ detail: z.string().min(1) })
 
-export async function request<T>(path: string, schema: z.ZodType<T>, body?: object): Promise<T> {
+export async function request<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  body?: object,
+  method: 'GET' | 'POST' | 'DELETE' = body ? 'POST' : 'GET',
+): Promise<T> {
   let response: Response
   try {
     response = await fetch(new URL(apiRoot + path, window.location.origin), {
       credentials: 'same-origin',
       cache: 'no-store',
+      method,
       ...(body && {
-        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }),

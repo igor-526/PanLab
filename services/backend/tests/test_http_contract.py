@@ -16,6 +16,15 @@ def test_documented_responses() -> None:
     schema = main.app.openapi()
     assert set(schema["paths"]) == {
         "/health",
+        "/api/cosmetics",
+        "/api/cosmetics/rows",
+        "/api/cosmetics/rows/{row}",
+        "/api/cosmetics/rows/{row}/cells/{column}",
+        "/api/cosmetics/columns",
+        "/api/cosmetics/columns/preview",
+        "/api/cosmetics/columns/order",
+        "/api/cosmetics/columns/{column}",
+        "/api/cosmetics/columns/{column}/pin",
         "/api/auth/settings",
         "/api/auth/register",
         "/api/auth/login",
@@ -40,9 +49,12 @@ def test_documented_responses() -> None:
         for method, operation in methods.items():
             responses = operation["responses"]
             empty = path.endswith(("/refresh", "/logout", "/change-password", "/rename", "/delete", "/move"))
+            empty = empty or (path.startswith("/api/cosmetics") and method != "get")
             success = "204" if empty or (method == "post" and path.endswith("/{article_id}")) else "200"
             expected = {success, "400"}
-            if path.startswith("/api/knowledge/") or path.endswith(("/login", "/me", "/change-password", "/refresh")):
+            if path.startswith(("/api/knowledge/", "/api/cosmetics")) or path.endswith(
+                ("/login", "/me", "/change-password", "/refresh")
+            ):
                 expected.add("401")
             assert set(responses) == expected, path
             if success == "204":

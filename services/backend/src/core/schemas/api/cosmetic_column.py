@@ -1,0 +1,50 @@
+from typing import Literal
+from uuid import UUID
+
+from pydantic import ConfigDict, Field, StrictBool
+
+from core.entities import ColumnType
+from core.schemas.baseschema import BaseSchema
+
+
+class ColumnStyle(BaseSchema):
+    """Независимые параметры текста заголовка или значений."""
+
+    model_config = ConfigDict(extra="forbid")
+    hint: str = Field(default=..., description="Подсказка при наведении, пустая строка без подсказки")
+    align: Literal["left", "center", "right"] = Field(default=..., description="Горизонтальное выравнивание текста")
+    bold: StrictBool = Field(default=..., description="Жирное начертание")
+    italic: StrictBool = Field(default=..., description="Курсивное начертание")
+    underline: StrictBool = Field(default=..., description="Подчёркивание текста")
+
+
+class ColumnSettings(BaseSchema):
+    """Настройки пользовательского атрибута при создании и изменении."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(default=..., description="Отображаемое название колонки")
+    type: ColumnType = Field(default=..., description="Тип значения, после создания не меняется")
+    editable: StrictBool = Field(default=..., description="Значения можно редактировать")
+    header: ColumnStyle = Field(default=..., description="Оформление заголовка")
+    cell: ColumnStyle = Field(default=..., description="Оформление значений")
+    fill: str | None = Field(default=..., description="Цвет фона ячеек #RRGGBB или null без заливки")
+
+
+class ColumnOrder(BaseSchema):
+    """Порядок дополнительных колонок."""
+
+    model_config = ConfigDict(extra="forbid")
+    uuids: list[UUID] = Field(default=..., description="Все дополнительные колонки в новом порядке без повторов")
+
+
+class ColumnPin(BaseSchema):
+    """Изменение закрепления одной колонки."""
+
+    model_config = ConfigDict(extra="forbid")
+    pinned: StrictBool = Field(default=..., description="Оставлять колонку видимой при прокрутке")
+
+
+class ColumnKey(BaseSchema):
+    """Предварительный ключ, который будет перепроверен при сохранении."""
+
+    key: str = Field(default=..., description="Ключ для сопоставления ячейки со значением в строке")

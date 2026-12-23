@@ -74,7 +74,7 @@ test('регистрация, профиль, настройки, восстан
   await input('password').fill(password)
   await button('Создать аккаунт').click()
   await expect(page).toHaveURL(/\/cosmetics$/)
-  await expect(page.getByRole('main')).toBeEmpty()
+  await expect(page.getByRole('button', { name: 'Добавить средство' })).toBeVisible()
   await snapshot('cosmetics')
   const profile = page.getByRole('link', { name: /Профиль,/ })
   await profile.focus()

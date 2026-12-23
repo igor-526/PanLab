@@ -5,11 +5,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.protocols.repositories import (
     ArticleRepositoryProtocol,
+    CosmeticColumnRepositoryProtocol,
+    CosmeticRepositoryProtocol,
     FolderRepositoryProtocol,
     UserRepositoryProtocol,
     WorkspaceRepositoryProtocol,
 )
 from repositories.article_repository import ArticleRepository
+from repositories.cosmetic_column_repository import CosmeticColumnRepository
+from repositories.cosmetic_repository import CosmeticRepository
 from repositories.folder_repository import FolderRepository
 from repositories.user_repository import UserRepository
 from repositories.workspace_repository import WorkspaceRepository
@@ -34,3 +38,15 @@ def get_articles(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> ArticleRepositoryProtocol:
     return ArticleRepository(session)
+
+
+def get_cosmetics(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CosmeticRepositoryProtocol:
+    return CosmeticRepository(session)
+
+
+def get_cosmetic_columns(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> CosmeticColumnRepositoryProtocol:
+    return CosmeticColumnRepository(session)

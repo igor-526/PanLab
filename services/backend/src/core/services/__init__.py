@@ -1,8 +1,23 @@
 from .article_service import ArticleService
 from .auth_service import AuthService
+from .cosmetic_cell_service import CosmeticCellService
+from .cosmetic_column_service import CosmeticColumnService
+from .cosmetic_service import CosmeticService
+from .cosmetic_table_service import CosmeticTableService
 from .folder_service import FolderService
 from .profile_service import ProfileService
 from .registration_service import RegistrationService
 from .session_service import SessionService
 
-__all__ = ["FolderService", "ArticleService", "AuthService", "ProfileService", "RegistrationService", "SessionService"]
+__all__ = [
+    "CosmeticColumnService",
+    "CosmeticTableService",
+    "CosmeticService",
+    "CosmeticCellService",
+    "FolderService",
+    "ArticleService",
+    "AuthService",
+    "ProfileService",
+    "RegistrationService",
+    "SessionService",
+]

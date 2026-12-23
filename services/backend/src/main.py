@@ -8,6 +8,7 @@ from starlette.exceptions import HTTPException
 import seeds
 from api.articles import router as articles_router
 from api.auth import router
+from api.cosmetics import router as cosmetics_router
 from api.folders import router as folders_router
 from api.http_errors import Application, BrowserCorsMiddleware, HttpContractMiddleware, http_error, validation_error
 from core.schemas.api import ErrorResponse
@@ -43,6 +44,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE"],
 )
 app.include_router(router)
+app.include_router(cosmetics_router)
 app.include_router(articles_router)
 app.include_router(folders_router)
 
