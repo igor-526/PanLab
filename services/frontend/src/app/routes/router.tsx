@@ -1,0 +1,72 @@
+import {
+  createRootRoute,
+  lazyRouteComponent,
+  createRoute,
+  createRouter,
+  Navigate,
+  Outlet,
+  useNavigate,
+  useLocation,
+} from '@tanstack/react-router'
+import { AuthPage, useSession } from '@/features/auth'
+import { CosmeticsPage } from '@/features/cosmetics'
+import { MainLayout } from '@/app/layouts/MainLayout'
+import { Button } from '@/ui/primitives/Button'
+
+function Shell() {
+  const session = useSession()
+  const path = useLocation({ select: (location) => location.pathname })
+  const navigate = useNavigate()
+  if (session.isPending)
+    return (
+      <p role="status" className="p-8 text-center">
+        Загрузка…
+      </p>
+    )
+  if (session.isError)
+    return (
+      <main className="grid min-h-dvh place-content-center gap-4 p-6">
+        <p role="alert">{session.error.message}</p>
+        <Button onClick={() => void session.refetch()}>Повторить</Button>
+      </main>
+    )
+  const auth = path === '/login' || path === '/register'
+  if (!session.data)
+    return auth ? (
+      <AuthPage
+        registering={path === '/register'}
+        onSwitch={() => void navigate({ to: path === '/register' ? '/login' : '/register' })}
+      />
+    ) : (
+      <Navigate to="/login" replace />
+    )
+  if (auth || path === '/') return <Navigate to="/cosmetics" replace />
+  return (
+    <MainLayout name={session.data.first_name + ' ' + session.data.last_name}>
+      <Outlet />
+    </MainLayout>
+  )
+}
+
+const root = createRootRoute({
+  component: Shell,
+  notFoundComponent: () => <Navigate to="/" replace />,
+})
+const routeTree = root.addChildren([
+  createRoute({ getParentRoute: () => root, path: '/' }),
+  createRoute({ getParentRoute: () => root, path: '/login' }),
+  createRoute({ getParentRoute: () => root, path: '/register' }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/profile',
+    component: lazyRouteComponent(() => import('@/features/profile'), 'ProfilePage'),
+  }),
+  createRoute({ getParentRoute: () => root, path: '/cosmetics', component: CosmeticsPage }),
+])
+export const router = createRouter({ routeTree })
+
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: typeof router
+  }
+}

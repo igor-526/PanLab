@@ -13,6 +13,11 @@ handoff. Без явно назначенной роли вход — `agents/ro
 Discovery, ограничения CLI и источники: `docs/instructions/agents.md`.
 Переход planning → backend автономный; PASS не разрешает завершение/релиз.
 
+После работы всегда пересобирайте и запускайте backend командой `make be`.
+Выполняйте [smoke](docs/instructions/smoke.md) только на обновлённом контейнере.
+После исправлений повторяйте сборку и smoke. Оставляйте контейнер запущенным
+и проверьте доступность `/health` перед передачей результата.
+
 Для работ UI читайте `.agents/skills/frontend/SKILL.md` и
 `docs/instructions/frontend.md`; исполнение остаётся в DAG через backend-роль
 с явным write scope (отдельная обязательная роль в цепочке не нужна).

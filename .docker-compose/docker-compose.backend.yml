@@ -2,6 +2,8 @@ services:
   backend-service:
     build: ../services/backend
     image: panlab-backend:latest
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - path: ../services/backend/.env
         required: false

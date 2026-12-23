@@ -1,0 +1,137 @@
+import logging
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI, Response
+from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException
+
+import main
+from api.http_errors import BrowserCorsMiddleware, HttpContractMiddleware, http_error
+from core.exceptions import ClientError, UnauthorizedError
+from depends.services import get_auth
+
+
+def test_documented_responses() -> None:
+    schema = main.app.openapi()
+    assert set(schema["paths"]) == {
+        "/health",
+        "/api/auth/settings",
+        "/api/auth/register",
+        "/api/auth/login",
+        "/api/auth/me",
+        "/api/auth/change-password",
+        "/api/auth/refresh",
+        "/api/auth/logout",
+    }
+    assert set(schema["paths"]["/api/auth/me"]) == {"get", "post"}
+    assert "HTTPValidationError" not in schema["components"]["schemas"]
+    assert set(schema["components"]["schemas"]["ErrorResponse"]["properties"]) == {"detail"}
+    for path, methods in schema["paths"].items():
+        for operation in methods.values():
+            responses = operation["responses"]
+            success = "204" if path.endswith(("/refresh", "/logout", "/change-password")) else "200"
+            expected = {success, "400"}
+            if path.endswith(("/login", "/me", "/change-password", "/refresh")):
+                expected.add("401")
+            assert set(responses) == expected, path
+            if success == "204":
+                assert "content" not in responses[success]
+            for code in expected - {success}:
+                content = responses[code]["content"]["application/json"]
+                assert content["schema"]["$ref"] == "#/components/schemas/ErrorResponse"
+
+
+def test_routing_and_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(main.app.dependency_overrides, get_auth, object)
+    client = TestClient(main.app, follow_redirects=False)
+    responses = [
+        client.get("/health/"),
+        client.post("/health"),
+        client.get("/unknown"),
+        client.post("/api/auth/login", json={"password": "private"}),
+        client.post("/api/auth/login", content='{"private":', headers={"content-type": "application/json"}),
+    ]
+    for response in responses[-2:]:
+        assert response.json() == {"detail": "Проверьте формат и полноту данных запроса"}
+    for response in responses:
+        assert response.status_code == 400
+        assert set(response.json()) == {"detail"}
+        assert isinstance(response.json()["detail"], str)
+        assert "private" not in response.text
+
+
+@pytest.mark.parametrize("debug", [False, True])
+def test_error_boundary(debug: bool, caplog: pytest.LogCaptureFixture) -> None:
+    app = FastAPI(debug=debug, exception_handlers={HTTPException: http_error})
+    app.add_middleware(HttpContractMiddleware)
+
+    @app.get("/fail")
+    async def fail() -> None:
+        raise RuntimeError("private")
+
+    @app.get("/client")
+    async def client_failure() -> None:
+        raise ClientError("Проверьте данные")
+
+    @app.get("/auth")
+    async def auth_failure() -> None:
+        raise UnauthorizedError("Неверный пароль")
+
+    @app.get("/http/{code}")
+    async def http_failure(code: int) -> None:
+        raise HTTPException(code, detail="private")
+
+    @app.get("/raw/{code}")
+    async def raw_response(code: int) -> Response:
+        return Response("private", status_code=code)
+
+    client = TestClient(app)
+    with caplog.at_level(logging.ERROR):
+        for path in ("/fail", "/http/500", "/raw/307", "/raw/400"):
+            response = client.get(path)
+            assert response.status_code == 400
+            assert response.json() == {"detail": "Произошла внутренняя ошибка. Попробуйте позже"}
+    assert "RuntimeError" in caplog.text
+    assert "private" not in caplog.text
+    for path in ("/http/401", "/raw/401"):
+        response = client.get(path)
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Пользователь не авторизован"}
+    assert client.get("/client").json() == {"detail": "Проверьте данные"}
+    assert client.get("/auth").json() == {"detail": "Неверный пароль"}
+
+
+def test_origin_and_preflight() -> None:
+    trusted = "https://dashboard.example.com"
+    app = FastAPI()
+    app.state.settings = SimpleNamespace(cors_origins=[trusted])
+    app.add_middleware(HttpContractMiddleware)
+    app.add_middleware(BrowserCorsMiddleware, allow_origins=[trusted], allow_credentials=True, allow_methods=["POST"])
+    writes: list[bool] = []
+
+    @app.post("/write")
+    def write() -> bool:
+        writes.append(True)
+        return True
+
+    client = TestClient(app)
+    preflight = {"Origin": trusted, "Access-Control-Request-Method": "POST"}
+    response = client.options("/write", headers=preflight)
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == trusted
+    assert response.headers["access-control-allow-credentials"] == "true"
+    rejected = {"Origin": "https://other.example.com"}
+    denied = client.options("/write", headers=preflight | rejected)
+    assert denied.status_code == 400
+    assert set(denied.json()) == {"detail"}
+    for headers in (rejected, {"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}):
+        response = client.post("/write", headers=headers)
+        assert response.status_code == 400
+        assert set(response.json()) == {"detail"}
+        assert "access-control-allow-origin" not in response.headers
+    assert not writes
+    assert client.post("/write", headers={"Origin": "http://testserver"}).status_code == 200
+    assert client.post("/write").status_code == 200
+    assert client.post("/write", headers={"Origin": trusted}).headers["access-control-allow-origin"] == trusted
+    assert len(writes) == 3

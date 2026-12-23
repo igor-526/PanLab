@@ -1,0 +1,19 @@
+services:
+  frontend-service:
+    build: ../services/frontend
+    image: panlab-frontend:latest
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "${FRONTEND_PORT:-8810}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/index.html"]
+      interval: 5s
+      timeout: 4s
+      retries: 5
+      start_period: 5s
+
+networks:
+  default:
+    name: panlab-backend_default
+    external: true

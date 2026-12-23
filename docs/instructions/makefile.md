@@ -9,12 +9,17 @@
 | `make be-stop` | Остановить backend с сохранением данных |
 | `make build`, `make be-build` | Собрать образ |
 | `make build-nc`, `make be-build-nc` | Собрать образ без кэша |
-| `make infra` | Запустить отдельный PostgreSQL для [сидирования](backend.md#сидирование) |
-| `make format` | Исправить стиль через Ruff и проверить исключения |
-| `make lint` | Запустить mypy и Flake8 |
-| `make test` | Запустить изолированные тесты с порогом покрытия 90% всего src |
+| `make fe` | Собрать и запустить клиент в фоне после `make be`, дождаться готовности |
+| `make fe-attach` | Собрать и запустить клиент с выводом журнала |
+| `make fe-stop` | Остановить клиент |
+| `make fe-build` | Собрать образ клиента |
+| `make fe-build-nc` | Собрать образ клиента без кэша |
+| `make infra` | Запустить PostgreSQL для [авторизации и сидирования](backend.md) |
+| `make format` | Исправить стиль через Ruff, проверить исключения и применить Prettier к клиенту |
+| `make lint` | Запустить mypy, Flake8, проверку типов TypeScript, ESLint и проверку Prettier |
+| `make test` | Запустить изолированные тесты pytest (порог 90% всего backend src) и Vitest |
 | `make full-check` | Последовательно выполнить format, lint и test |
 
-Для проверок нужен uv. Отдельно выполните `(cd services/backend && uv run basedpyright)`.
+Для проверок нужны uv и [зависимости клиента](frontend.md#локальная-разработка). Отдельно выполните `(cd services/backend && uv run basedpyright)`.
 Остановить опциональную БД без удаления тома можно командой
 `docker compose -p panlab-backend --env-file .docker-compose/.env -f .docker-compose/docker-compose.infra.yml stop db`.

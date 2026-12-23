@@ -17,9 +17,8 @@ def test_empty_startup(monkeypatch: pytest.MonkeyPatch) -> None:
         assert response.json() == {"status": "ok"}
         spec = client.get("/openapi.json").json()
         assert spec["info"]["title"] == "PanLab"
-        assert list(spec["paths"]) == ["/health"]
         assert list(spec["paths"]["/health"]) == ["get"]
-        assert client.get("/auth/status").status_code == 404
+        assert client.get("/auth/status").status_code == 400
     run.assert_awaited_once_with(main.seeds.SOURCES)
 
 

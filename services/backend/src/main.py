@@ -2,8 +2,13 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
 
 import seeds
+from api.auth import router
+from api.http_errors import Application, BrowserCorsMiddleware, HttpContractMiddleware, http_error, validation_error
+from core.schemas.api import ErrorResponse
 from settings import SentrySettings, Settings
 from utils.configure_sentry import configure_sentry
 from utils.database import close_database
@@ -20,7 +25,22 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
 
 settings = Settings()
 configure_sentry(SentrySettings(), settings.environment)
-app = FastAPI(title=settings.app_title, lifespan=lifespan)
+app = Application(
+    title=settings.app_title,
+    lifespan=lifespan,
+    redirect_slashes=False,
+    responses={400: {"model": ErrorResponse, "description": "Ошибка запроса"}},
+    exception_handlers={RequestValidationError: validation_error, HTTPException: http_error},
+)
+app.state.settings = settings
+app.add_middleware(HttpContractMiddleware)
+app.add_middleware(
+    BrowserCorsMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "DELETE"],
+)
+app.include_router(router)
 
 
 @app.get("/health", tags=["Health"])

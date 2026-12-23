@@ -1,26 +1,35 @@
 # PanLab
 
-Каркас backend на FastAPI. Для запуска нужны Make, Docker и Docker Compose
-версии 2.24.0 или новее. Из корня проекта выполните
+PanLab — веб-приложение на React и FastAPI с регистрацией по email, персональным рабочим пространством
+и авторизацией через HttpOnly cookies. Для запуска нужны Make, Docker и Docker
+Compose версии 2.24.0 или новее. Подготовьте [переменные окружения](docs/instructions/backend.md#запуск-авторизации),
+включая отдельный секрет JWT и пароль PostgreSQL. Из корня проекта выполните
 
 ```sh
+make infra
 make be
+make fe
 curl -fsS http://localhost:8809/health
 ```
 
-Команда собирает образ и ждёт готовности контейнера. Ответ сервиса —
+Откройте [PanLab](http://localhost:8810). После входа появится пустой раздел
+«Косметика». Нажмите на имя пользователя, чтобы открыть профиль, выбрать
+тему или установить приложение. Ответ сервиса проверки состояния —
 `{"status":"ok"}`. Документация API доступна по адресу
-[localhost:8809/docs](http://localhost:8809/docs). На чистой копии
-не нужны файлы окружения, база данных или предварительная настройка сети.
+[localhost:8809/docs](http://localhost:8809/docs).
+[Проверка процесса](docs/instructions/api-health.md) доступна и без БД, если
+миграции и сидирование не требуют подключения.
 
-Для остановки выполните `make be-stop`. Для локальных проверок установите
-[uv](https://docs.astral.sh/uv/) и выполните `make full-check`, затем
+После работы всегда пересобирайте backend командой `make be`, выполняйте
+[smoke](docs/instructions/smoke.md) на обновлённом контейнере и оставляйте
+его запущенным с доступным `/health`. Для локальных проверок установите
+[uv](https://docs.astral.sh/uv/) и [зависимости клиента](docs/instructions/frontend.md#локальная-разработка). Выполните `make full-check`, затем
 `(cd services/backend && uv run basedpyright)`.
 
 ## Документация
 
-- [Устройство backend и сидирование](docs/instructions/backend.md)
+- [Устройство backend, авторизация и сидирование](docs/instructions/backend.md)
 - [Команды Make](docs/instructions/makefile.md)
 - [Контракт health](docs/instructions/api-health.md) и [проверка запущенного сервиса](docs/instructions/smoke.md)
-- [Архитектура frontend](docs/instructions/frontend.md)
+- [Запуск и проверка frontend](docs/instructions/frontend.md) и [дизайн-система](docs/branding/design.md)
 - [Работа агентов](docs/instructions/agents.md) и [входные инструкции](AGENTS.md)

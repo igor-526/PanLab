@@ -19,5 +19,13 @@ def configure_sentry(settings: SentrySettings, environment: str) -> None:
         release=settings.release,
         traces_sample_rate=settings.traces_sample_rate,
         integrations=[FastApiIntegration(), SqlalchemyIntegration()],
+        data_collection={
+            "stack_frame_variables": False,
+            "http_headers": {"request": {"mode": "off"}},
+            "http_bodies": [],
+            "cookies": {"mode": "off"},
+            "database_query_data": False,
+            "url_query_params": {"mode": "off"},
+        },
         max_request_body_size="never",
     )

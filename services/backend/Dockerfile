@@ -14,4 +14,6 @@ RUN uv sync --locked --no-dev
 COPY src ./src
 
 EXPOSE 8000
-CMD ["uv", "run", "--no-sync", "uvicorn", "main:app", "--app-dir", "src", "--host", "0.0.0.0", "--port", "8000"]
+COPY alembic.ini scripts/start.sh ./
+COPY migrations ./migrations
+CMD ["sh", "start.sh"]
