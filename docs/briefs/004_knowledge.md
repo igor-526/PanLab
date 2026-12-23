@@ -32,6 +32,7 @@ Planner получает OpenSpec и секцию Planner. После строг
 - По отдельной постановке 005 повторно прочитан `/srv/moneyhelper/frontend` в дистрибутиве `MoneyHelper_WSL`: `registerType: "prompt"`, `useRegisterSW`, баннер «Доступна новая версия» и кнопка «Обновить» с `updateServiceWorker(true)`. Файл `docs/tasks/005_pwa_update.md` уже существовал и по сути совпадает с этим механизмом. Реализация 005 не начиналась.
 - По прямой команде пользователя выполнена финальная sync delta → main specs: создан `openspec/specs/knowledge-base/spec.md`, в `openspec/specs/web-shell/spec.md` обновлена навигация и добавлен сценарий открытия базы знаний. `openspec validate --specs` exit 0, 5/5.
 - Change архивирован в `openspec/changes/archive/2026-12-23-add-knowledge-base`. Активных changes больше нет. Версия не выпускалась, CHANGELOG остаётся в «Не выпущено».
+- Коммит `392cdef4f9d9f8e181d84e33664d29749a6d8427` на `main`: база знаний, sync/archive, brief, задача 004 и постановка 005 без реализации. `git push origin main` exit 0, `2e25fce..392cdef  main -> main`.
 
 ## Planner
 ### Проход 1 — 23.12.2026
