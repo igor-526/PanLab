@@ -1,6 +1,9 @@
 services:
   frontend-service:
-    build: ../services/frontend
+    build:
+      context: ../services/frontend
+      args:
+        NGINX_CONF: nginx.local.conf
     image: panlab-frontend:latest
     extra_hosts:
       - "host.docker.internal:host-gateway"

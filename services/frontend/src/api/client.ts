@@ -19,8 +19,9 @@ export async function request<T>(
 ): Promise<T> {
   let response: Response
   try {
-    response = await fetch(new URL(apiRoot + path, window.location.origin), {
-      credentials: 'same-origin',
+    const url = new URL(apiRoot + path, window.location.origin)
+    response = await fetch(url, {
+      credentials: url.origin === window.location.origin ? 'same-origin' : 'include',
       cache: 'no-store',
       method,
       ...(body && {

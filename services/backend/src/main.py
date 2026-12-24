@@ -43,6 +43,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE"],
+    allow_headers=["Content-Type"],
 )
 app.include_router(router)
 app.include_router(integrations_router)

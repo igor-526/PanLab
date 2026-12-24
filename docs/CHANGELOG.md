@@ -2,6 +2,11 @@
 
 ## Не выпущено
 
+- Frontend получил переменную сборки `VITE_API_BASE_URL` (пусто, `auto` или URL). Режим
+  `auto` обращается к `api.<домен frontend>`, запросы на другой origin идут с cookie.
+  Прод-образ nginx больше не проксирует `/api/`, прокси остался в `nginx.local.conf` для
+  `make fe`. Backend разрешает заголовок `Content-Type` в CORS preflight.
+
 - MCP читает таблицу косметики. Инструменты `get_table_schema`, `list_cosmetics`,
   `search_cosmetics` и `get_cosmetic` (и ресурс `panlab://schema`) отдают колонки и строки
   по UUID с фильтрацией, сортировкой и пагинацией, как `POST /api/cosmetics/query`.
