@@ -147,6 +147,7 @@ jobs:
             context: services/frontend
             build_args: |
               VITE_API_BASE_URL=auto
+              VITE_MCP_BASE_URL=auto
             build_contexts: ""
           - service: mcp
             context: services/mcp-service
