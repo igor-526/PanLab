@@ -11,7 +11,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
-      injectRegister: 'script-defer',
+      registerType: 'prompt',
+      // Регистрацию выполняет virtual:pwa-register (src/ui/useAppUpdate.ts), а не registerSW.js.
+      injectRegister: false,
       manifest: {
         name: 'PanLab',
         short_name: 'PanLab',
