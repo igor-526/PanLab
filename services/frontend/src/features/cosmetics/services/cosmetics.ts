@@ -30,16 +30,25 @@ const cosmetics = table.refine(({ columns, rows }) => {
     new Set(columns.map((c) => c.uuid)).size !== columns.length
   )
     return false
-  return rows.every((row) =>
-    columns.every((c) => {
+  return columns.every((c) => {
+    const positions = new Map(c.options?.map(({ uuid }, index) => [uuid, index]))
+    return rows.every((row) => {
       const value = row.values[c.key]
       const url = apiRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
-      return (
-        ((c !== first && value === null) || types[c.type].safeParse(value).success) &&
-        (c.editable ? row.endpoints[c.key] === url : !Object.hasOwn(row.endpoints, c.key))
-      )
-    }),
-  )
+      if (c.editable ? row.endpoints[c.key] !== url : Object.hasOwn(row.endpoints, c.key))
+        return false
+      if (value === null) return c !== first
+      if (c.type !== 'dictionary') return types[c.type].safeParse(value).success
+      if (!Array.isArray(value) || (!c.multiple && value.length > 1)) return false
+      let previous = -1
+      for (const id of value) {
+        const position = positions.get(id)
+        if (position === undefined || position <= previous) return false
+        previous = position
+      }
+      return true
+    })
+  })
 })
 export function readTable() {
   return request(path, cosmetics)

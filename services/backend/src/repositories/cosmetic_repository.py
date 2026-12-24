@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import bindparam, delete, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.entities import CellValue, Cosmetic
@@ -62,3 +62,25 @@ class CosmeticRepository:
                 insert(cosmetic_values).values(workspace_uuid=workspace, row_uuid=row, column_uuid=column, value=value)
             )
         return True
+
+    async def column_values(self, workspace: UUID, column: UUID) -> dict[UUID, CellValue]:
+        query = select(cosmetic_values.c.row_uuid, cosmetic_values.c.value).where(
+            cosmetic_values.c.workspace_uuid == workspace, cosmetic_values.c.column_uuid == column
+        )
+        return {row.row_uuid: row.value for row in await self._session.execute(query)}
+
+    async def update_column_values(self, workspace: UUID, column: UUID, changes: dict[UUID, CellValue]) -> None:
+        scope = (cosmetic_values.c.workspace_uuid == workspace, cosmetic_values.c.column_uuid == column)
+        cleared = [{"target_row": row} for row, value in changes.items() if value is None]
+        if cleared:
+            await self._session.execute(
+                delete(cosmetic_values).where(*scope, cosmetic_values.c.row_uuid == bindparam("target_row")), cleared
+            )
+        retained = [{"target_row": row, "new_value": value} for row, value in changes.items() if value is not None]
+        if retained:
+            await self._session.execute(
+                update(cosmetic_values)
+                .where(*scope, cosmetic_values.c.row_uuid == bindparam("target_row"))
+                .values(value=bindparam("new_value")),
+                retained,
+            )

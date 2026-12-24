@@ -15,6 +15,8 @@ cosmetic_columns = Table(
     Column("position", Integer, nullable=False),
     Column("pinned", Boolean, nullable=False),
     Column("editable", Boolean, nullable=False),
+    Column("multiple", Boolean),
+    Column("options", JSON(none_as_null=True)),
     Column("header", JSON, nullable=False),
     Column("cell", JSON, nullable=False),
     Column("fill", String(7)),

@@ -5,10 +5,10 @@ from pydantic import Field
 from core.entities import CellValue
 from core.schemas.baseschema import BaseSchema
 
-from .cosmetic_column import ColumnSettings
+from .cosmetic_column import ColumnAppearance, DictionaryOptionOutput
 
 
-class TableColumn(ColumnSettings):
+class TableColumn(ColumnAppearance):
     """Настройки и возможности колонки таблицы."""
 
     uuid: UUID = Field(default=..., description="Постоянный UUID колонки, нулевой у наименования")
@@ -18,6 +18,9 @@ class TableColumn(ColumnSettings):
     configurable: bool = Field(default=..., description="Пользователю доступны настройки колонки")
     filterable: bool = Field(default=False, description="Доступна фильтрация по колонке")
     sortable: bool = Field(default=False, description="Доступна сортировка по колонке")
+    options: list[DictionaryOptionOutput] | None = Field(
+        default=None, description="Варианты в порядке настроек, null вне справочника"
+    )
 
 
 class TableRow(BaseSchema):
@@ -25,7 +28,8 @@ class TableRow(BaseSchema):
 
     uuid: UUID = Field(default=..., description="Идентификатор строки")
     values: dict[str, CellValue] = Field(
-        default=..., description="Значения по ключам колонок, время в UTC, null если не задано"
+        default=...,
+        description="Значения по ключам колонок, UUID в справочниках, время в UTC, null если не задано",
     )
     endpoints: dict[str, str] = Field(default=..., description="Адреса POST для редактируемых ячеек по ключам колонок")
 

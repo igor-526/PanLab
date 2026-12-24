@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from core.entities import CellValue, ColumnType, Cosmetic
+from core.entities import CellValue, ColumnType, Cosmetic, CosmeticColumn
 from core.protocols.repositories import CosmeticColumnRepositoryProtocol, CosmeticRepositoryProtocol
 from core.schemas.api import ColumnStyle, CosmeticTable, TableColumn, TableRow
 
@@ -28,20 +28,22 @@ class CosmeticTableService:
         )
 
     @staticmethod
-    def _row(row: Cosmetic, columns: list[TableColumn]) -> TableRow:
+    def _row(row: Cosmetic, columns: list[CosmeticColumn]) -> TableRow:
         path = f"/api/cosmetics/rows/{row.id}"
         values: dict[str, CellValue] = {"name": row.name}
         endpoints = {"name": path}
         for column in columns:
-            values[column.key] = row.values.get(column.uuid)
+            value = row.values.get(column.id)
+            values[column.key] = column.validate_value(value) if column.type == ColumnType.DICTIONARY else value
             if column.editable:
-                endpoints[column.key] = f"{path}/cells/{column.uuid}"
+                endpoints[column.key] = f"{path}/cells/{column.id}"
         return TableRow(uuid=row.id, values=values, endpoints=endpoints)
 
     async def table(self, workspace: UUID) -> CosmeticTable:
+        items = await self._columns.all_for_read(workspace)
         columns = [
             TableColumn(uuid=item.id, movable=True, configurable=True, **item.model_dump(exclude={"id", "position"}))
-            for item in await self._columns.all(workspace)
+            for item in items
         ]
-        rows = [self._row(row, columns) for row in await self._rows.all(workspace)]
+        rows = [self._row(row, items) for row in await self._rows.all(workspace)]
         return CosmeticTable(columns=[self._name(), *columns], rows=rows)

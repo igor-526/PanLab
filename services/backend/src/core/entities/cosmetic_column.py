@@ -2,8 +2,10 @@ import math
 import re
 from datetime import date, datetime, time
 from enum import StrEnum
+from typing import Self
+from uuid import UUID
 
-from pydantic import Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from core.exceptions import ClientError
 
@@ -19,6 +21,22 @@ class ColumnType(StrEnum):
     TIME = "time"
     DATETIME = "datetime"
     BOOLEAN = "boolean"
+    DICTIONARY = "dictionary"
+
+
+class DictionaryOption(BaseModel):
+    """Вариант справочника, сохраняющий идентификатор при переименовании."""
+
+    uuid: UUID = Field(default=..., description="Постоянный идентификатор варианта внутри колонки")
+    label: str = Field(default=..., description="Отображаемое название варианта без крайних пробелов")
+
+    @field_validator("label")
+    @classmethod
+    def validate_label(cls, label: str) -> str:
+        label = label.strip()
+        if not label or "\x00" in label or label.casefold() == "не выбрано":
+            raise ClientError("Введите непустое название варианта, отличное от «Не выбрано» и без нулевых символов")
+        return label
 
 
 class CosmeticColumn(Entity):
@@ -33,6 +51,24 @@ class CosmeticColumn(Entity):
     header: dict[str, str | bool] = Field(default=..., description="Оформление и подсказка заголовка")
     cell: dict[str, str | bool] = Field(default=..., description="Оформление и подсказка ячеек")
     fill: str | None = Field(default=..., description="Цвет фона ячеек #RRGGBB или null без заливки")
+    multiple: bool | None = Field(default=None, description="Разрешён множественный выбор, null вне справочника")
+    options: list[DictionaryOption] | None = Field(
+        default=None, description="Варианты в заданном порядке, null вне справочника"
+    )
+
+    @model_validator(mode="after")
+    def validate_dictionary(self) -> Self:
+        if self.type != ColumnType.DICTIONARY:
+            if self.multiple is not None or self.options is not None:
+                raise ClientError("Варианты и режим выбора доступны только для справочника")
+            return self
+        if self.multiple is None or self.options is None:
+            raise ClientError("Укажите режим выбора и список вариантов справочника")
+        if len({option.uuid for option in self.options}) != len(self.options):
+            raise ClientError("Идентификаторы вариантов справочника не должны повторяться")
+        if len({option.label.casefold() for option in self.options}) != len(self.options):
+            raise ClientError("Названия вариантов справочника не должны повторяться")
+        return self
 
     @field_validator("fill")
     @classmethod
@@ -51,6 +87,8 @@ class CosmeticColumn(Entity):
     def validate_value(self, value: CellValue) -> CellValue:
         if value is None:
             return value
+        if self.type == ColumnType.DICTIONARY:
+            return self._dictionary_value(value)
         if self.type == ColumnType.BOOLEAN and isinstance(value, bool):
             return value
         if self.type == ColumnType.INTEGER and type(value) is int:
@@ -82,3 +120,19 @@ class CosmeticColumn(Entity):
             except ValueError:
                 pass
         raise ClientError("Значение не соответствует типу колонки")
+
+    def _dictionary_value(self, value: CellValue) -> list[str]:
+        if not isinstance(value, list) or not value:
+            raise ClientError("Укажите выбранные варианты справочника или очистите ячейку")
+        if not self.multiple and len(value) > 1:
+            raise ClientError("В этой колонке можно выбрать только один вариант")
+        try:
+            chosen = {UUID(key) for key in value}
+        except ValueError as exc:
+            raise ClientError("Укажите идентификаторы вариантов справочника в формате UUID") from exc
+        if len(chosen) != len(value):
+            raise ClientError("Выбранные варианты не должны повторяться")
+        ordered = [str(option.uuid) for option in self.options or [] if option.uuid in chosen]
+        if len(ordered) != len(chosen):
+            raise ClientError("Вариант недоступен. Обновите таблицу")
+        return ordered

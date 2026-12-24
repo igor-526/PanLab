@@ -157,3 +157,18 @@ def test_origin_and_preflight() -> None:
     assert client.post("/write").status_code == 200
     assert client.post("/write", headers={"Origin": trusted}).headers["access-control-allow-origin"] == trusted
     assert len(writes) == 3
+
+
+def test_dictionary_schema() -> None:
+    schemas = main.app.openapi()["components"]["schemas"]
+    for name in ("ColumnSettings", "TableColumn"):
+        options = schemas[name]["properties"]["options"]
+        multiple = schemas[name]["properties"]["multiple"]
+        assert options["description"] and multiple["description"]
+        assert options["anyOf"][0]["type"] == "array"
+    for name in ("DictionaryOptionInput", "DictionaryOptionOutput"):
+        option = schemas[name]
+        assert all(option["properties"][field]["description"] for field in ("uuid", "label"))
+        assert ("uuid" in option["required"]) is (name == "DictionaryOptionOutput")
+    assert "dictionary" in schemas["ColumnType"]["enum"]
+    assert any(schema.get("type") == "array" for schema in schemas["CellValue"]["anyOf"])

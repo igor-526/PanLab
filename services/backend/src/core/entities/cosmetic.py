@@ -6,7 +6,7 @@ from core.exceptions import ClientError
 
 from .base import Entity
 
-type CellValue = str | int | float | bool | None
+type CellValue = str | int | float | bool | list[str] | None
 
 
 class Cosmetic(Entity):

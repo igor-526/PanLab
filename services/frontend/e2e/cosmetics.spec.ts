@@ -180,3 +180,91 @@ test('коллекция, колонки, редакторы и системны
     await expect(page.getByRole('navigation')).toBeInViewport({ ratio: 1 })
   }
 })
+
+test('справочник сохраняет оба режима и согласует значения с настройками', async ({
+  page,
+}, info) => {
+  test.setTimeout(65000)
+  const dark = info.project.name === 'mobile'
+  await page.emulateMedia({ colorScheme: dark ? 'dark' : 'light' })
+  await page.goto('/register')
+  for (const [field, value] of Object.entries({
+    first_name: 'Анна',
+    last_name: 'Волкова',
+    email: randomUUID() + '@example.com',
+    password: randomUUID(),
+  }))
+    await page.locator('input[name="' + field + '"]').fill(value)
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const form = page.getByRole('dialog').filter({ has: page.getByRole('heading') })
+  const list = page.getByRole('dialog', { name: 'Зона' })
+  const cell = page.getByRole('table').getByRole('button', { name: /^Зона, / })
+  const save = async (label: string) => {
+    await form.getByRole('button', { name: label, exact: true }).click()
+    await expect(form).toBeHidden()
+  }
+  const addOption = async (label: string, index: number) => {
+    await form.getByRole('button', { name: 'Добавить вариант' }).click()
+    await form.getByRole('textbox', { name: 'Вариант ' + index }).fill(label)
+  }
+  const choose = (label: string) => list.getByRole('button', { name: label, exact: true }).click()
+  const settings = async () => {
+    await button('Меню колонки Зона').click()
+    await page.getByRole('menuitem', { name: 'Настройки' }).click()
+    await expect(form.getByLabel('Тип')).toBeDisabled()
+  }
+  async function multi(...labels: string[]) {
+    await cell.click()
+    await expect(list).toBeVisible()
+    for (const label of labels) await choose(label)
+    await expect(list.getByRole('button', { pressed: true })).toHaveText(['А', 'В'])
+    await page.getByRole('heading', { name: /^Косметика/ }).click()
+    await expect(list).toBeHidden()
+    await expect(cell).toHaveAccessibleName('Зона, А (+1)')
+  }
+
+  await button('Создать аккаунт').click()
+  await button('Добавить средство').click()
+  await form.getByRole('textbox', { name: 'Наименование' }).fill('Крем')
+  await save('Создать')
+  await button('Добавить колонку').click()
+  await form.getByLabel('Название').fill('Зона')
+  await form.getByLabel('Тип').selectOption('dictionary')
+  await form.getByLabel('Разрешить несколько значений').check()
+  for (const [index, label] of ['А', 'Б', 'В'].entries()) await addOption(label, index + 1)
+  await save('Создать')
+  await expect(cell).toHaveText('Не выбрано')
+  await multi('В', 'А')
+  await page.reload()
+  await expect(cell).toHaveAccessibleName('Зона, А (+1)')
+  await cell.click()
+  await expect(list.getByRole('button')).toHaveText(['А', 'В', 'Б'])
+  await page.keyboard.press('Escape')
+
+  await settings()
+  await form.getByRole('button', { name: 'Удалить вариант 3' }).click()
+  await expect(form.getByRole('status')).toContainText('будут очищены целиком')
+  await save('Сохранить')
+  await page.reload()
+  await expect(cell).toHaveText('Не выбрано')
+
+  await settings()
+  await addOption('В', 3)
+  await save('Сохранить')
+  await multi('В', 'А')
+  await settings()
+  await form.getByLabel('Разрешить несколько значений').uncheck()
+  await expect(form.getByRole('status')).toContainText('останется первый')
+  await save('Сохранить')
+  await page.reload()
+  await expect(cell).toHaveText('А')
+  await cell.click()
+  await choose('А')
+  await expect(cell).toHaveText('Не выбрано')
+  await cell.click()
+  await choose('Б')
+  await expect(list).toBeHidden()
+  await expect(cell).toHaveText('Б')
+  await page.reload()
+  await expect(cell).toHaveText('Б')
+})

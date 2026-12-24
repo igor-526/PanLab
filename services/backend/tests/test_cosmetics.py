@@ -1,5 +1,5 @@
 from unittest.mock import AsyncMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from httpx2 import ASGITransport, AsyncClient
@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 import main
 from models import cosmetic_values
+from repositories.cosmetic_column_repository import CosmeticColumnRepository
 from repositories.cosmetic_repository import CosmeticRepository
 
 ROOT = "/api/cosmetics"
@@ -69,6 +70,8 @@ async def test_row_and_system_column(client):
                 configurable=False,
                 filterable=False,
                 sortable=False,
+                multiple=None,
+                options=None,
             )
         ],
     }
@@ -251,3 +254,135 @@ async def test_storage_error(client, monkeypatch, caplog):
     assert response.json() == {"detail": "Произошла внутренняя ошибка. Попробуйте позже"}
     assert "IntegrityError" in caplog.text
     assert "internal sql" not in caplog.text
+
+
+DICTIONARY = dict(SETTINGS, title="Зона", type="dictionary", multiple=True)
+
+
+async def test_dictionary_settings(client):
+    route = ROOT + "/columns"
+    generated = {"label": "Я", "uuid": str(uuid4())}
+    wrong_settings = [
+        DICTIONARY,
+        dict(DICTIONARY, options=[], multiple=None),
+        dict(DICTIONARY, options=[], multiple="true"),
+        dict(SETTINGS, multiple=False),
+        dict(SETTINGS, options=[]),
+        dict(DICTIONARY, options=[{"label": " "}]),
+        dict(DICTIONARY, options=[{"label": "А\x00Б"}]),
+        dict(DICTIONARY, options=[{"label": "  не ВЫБРАНО  "}]),
+        dict(DICTIONARY, options=[{"label": " А "}, {"label": "а"}]),
+        dict(DICTIONARY, options=[{"label": "Straße"}, {"label": "STRASSE"}]),
+        dict(DICTIONARY, options=[{"label": "А", "uuid": "invalid"}]),
+        dict(DICTIONARY, options=[generated]),
+    ]
+    for settings in wrong_settings:
+        error(await client.post(route, json=settings))
+    assert len((await table(client))["columns"]) == 1
+    await change(client, route, dict(DICTIONARY, options=[], multiple=False))
+    column = (await table(client))["columns"][1]
+    assert column["options"] == [] and column["multiple"] is False
+    endpoint = route + "/" + column["uuid"]
+    await change(client, endpoint, dict(DICTIONARY, options=[{"label": "  А "}]))
+    state = await table(client)
+    option = state["columns"][1]["options"][0]
+    assert option["label"] == "А" and UUID(option["uuid"]).version == 7
+    error(await client.post(endpoint, json=dict(DICTIONARY, options=[option, dict(option, label="Б")])))
+    error(await client.post(endpoint, json=dict(DICTIONARY, options=[generated])))
+    assert await table(client) == state
+
+
+async def test_dictionary_cell_value_and_isolation(client):
+    route = ROOT + "/columns"
+    await change(client, route, dict(DICTIONARY, options=[{"label": "А"}, {"label": "Б"}]))
+    await change(client, route, dict(DICTIONARY, title="Кожа", options=[{"label": "В"}]))
+    await change(client, ROOT + "/rows", {"name": "Крем"})
+    state = await table(client)
+    row = state["rows"][0]
+    column, second = state["columns"][1:]
+    a, b = [option["uuid"] for option in column["options"]]
+    c = second["options"][0]["uuid"]
+    endpoint = row["endpoints"]["zona"]
+    assert row["values"]["zona"] is None
+    await change(client, endpoint, {"zona": [b, a]})
+    for value in [[], [a, a], "А", a, ["не UUID"], [c], [b, 3], [True]]:
+        error(await client.post(endpoint, json={"zona": value}))
+    assert (await table(client))["rows"][0]["values"]["zona"] == [a, b]
+    await change(client, endpoint, {"zona": None})
+    assert (await table(client))["rows"][0]["values"]["zona"] is None
+    await change(client, endpoint, {"zona": [a]})
+    column_path = route + "/" + column["uuid"]
+    renamed = dict(DICTIONARY, title="Лицо", options=column["options"], multiple=False)
+    await change(client, column_path, renamed)
+    error(await client.post(endpoint, json={"zona": [b]}))
+    error(await client.post(endpoint, json={"litso": [a, b]}))
+    await change(client, endpoint, {"litso": [b]})
+    await change(client, column_path, dict(renamed, editable=False))
+    error(await client.post(endpoint, json={"litso": None}))
+    state = await table(client)
+    assert state["rows"][0]["values"]["litso"] == [b]
+    assert "litso" not in state["rows"][0]["endpoints"]
+
+    assert (await client.post(REGISTER, json=dict(ACCOUNT, email="other@example.com"))).status_code == 200
+    error(await client.post(column_path, json=dict(renamed, options=[])))
+    error(await client.post(endpoint, json={"litso": [a]}))
+    assert not (await table(client))["rows"]
+    assert (
+        await client.post("/api/auth/login", json={key: ACCOUNT[key] for key in ("email", "password")})
+    ).status_code == 200
+    assert await table(client) == state
+    client.cookies.clear()
+    error(await client.post(endpoint, json={"litso": [a]}), 401)
+    error(await client.post(column_path, json=renamed), 401)
+
+
+async def test_dictionary_option_update_is_atomic(client, monkeypatch, db):
+    route = ROOT + "/columns"
+    await change(client, route, dict(DICTIONARY, options=[{"label": label} for label in ["А", "Б", "В"]]))
+    await change(client, route, SETTINGS)
+    for name in ["Масло", "Крем", "Тоник", "Сыворотка", "Лосьон"]:
+        await change(client, ROOT + "/rows", {"name": name})
+    state = await table(client)
+    column = state["columns"][1]
+    a, b, c = column["options"]
+    for row, ids in zip(state["rows"], [[a, b], [b], [a, c], [c], []], strict=True):
+        await change(client, row["endpoints"]["zona"], {"zona": [opt["uuid"] for opt in ids] or None})
+        await change(client, row["endpoints"]["obem_ml"], {"obem_ml": 35})
+    mixed = await table(client)
+    endpoint = route + "/" + column["uuid"]
+    renamed_c = dict(c, label="Второй")
+    await change(client, endpoint, dict(DICTIONARY, options=[renamed_c, a, b]))
+    reordered = await table(client)
+    assert reordered["columns"][1]["options"] == [renamed_c, a, b]
+    assert reordered["rows"][2]["values"]["zona"] == [c["uuid"], a["uuid"]]
+    updated = dict(DICTIONARY, multiple=False, options=[renamed_c, a])
+    with monkeypatch.context() as mock:
+        mock.setattr(
+            CosmeticColumnRepository, "update", AsyncMock(side_effect=IntegrityError("update", {}, Exception()))
+        )
+        reply = await client.post(endpoint, json=updated)
+        assert reply.status_code == 400
+        assert reply.json() == {"detail": "Произошла внутренняя ошибка. Попробуйте позже"}
+    assert await table(client) == reordered
+    await change(client, endpoint, updated)
+    actual = (await table(client))["rows"]
+    assert [row["values"]["zona"] for row in actual] == [None, None, [c["uuid"]], [c["uuid"]], None]
+    assert [row["values"]["obem_ml"] for row in actual] == [35] * len(mixed["rows"])
+    async with db.connect() as conn:
+        assert await conn.scalar(select(func.count()).select_from(cosmetic_values)) == 7
+    await change(client, endpoint, dict(updated, multiple=True))
+    assert (await table(client))["rows"] == actual
+    error(await client.post(actual[0]["endpoints"]["zona"], json={"zona": [b["uuid"]]}))
+
+
+async def test_dictionary_remove_without_mode_change(client):
+    route = ROOT + "/columns"
+    await change(client, route, dict(DICTIONARY, options=[{"label": "А"}, {"label": "Б"}]))
+    await change(client, ROOT + "/rows", {"name": "Крем"})
+    state = await table(client)
+    row = state["rows"][0]
+    column = state["columns"][1]
+    a, b = column["options"]
+    await change(client, row["endpoints"]["zona"], {"zona": [a["uuid"], b["uuid"]]})
+    await change(client, route + "/" + column["uuid"], dict(DICTIONARY, options=[b]))
+    assert (await table(client))["rows"][0]["values"]["zona"] is None

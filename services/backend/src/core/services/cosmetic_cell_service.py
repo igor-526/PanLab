@@ -11,7 +11,7 @@ class CosmeticCellService:
         self._columns = columns
 
     async def save(self, workspace: UUID, row: UUID, column: UUID, data: dict[str, CellValue]) -> None:
-        current = await self._columns.get(workspace, column)
+        current = await self._columns.get_for_update(workspace, column)
         if current is None:
             raise ClientError("Колонка не найдена")
         if len(data) != 1 or current.key not in data:

@@ -1,9 +1,9 @@
 import { Dialog } from 'radix-ui'
-import { useForm, useWatch } from 'react-hook-form'
-import { Bold, Italic, Underline } from 'lucide-react'
+import { useFieldArray, useForm, useWatch } from 'react-hook-form'
+import { ArrowDown, ArrowUp, Bold, Italic, Plus, Trash2, Underline } from 'lucide-react'
 import { Button } from '@/ui/primitives/Button'
 import { Input } from '@/ui/primitives/Input'
-import { type Column, type Settings, settings, fieldType } from '@/types/table'
+import { type Column, type Settings, settings, fieldType, validateOptions } from '@/types/table'
 import type { Command } from '../services/cosmetics'
 import { usePreview } from '../hooks/useCosmetics'
 
@@ -24,6 +24,8 @@ const defaults: Settings = {
   fill: null,
   type: 'text',
   editable: true,
+  multiple: false,
+  options: [],
   title: '',
 }
 const labels = {
@@ -34,6 +36,7 @@ const labels = {
   datetime: 'Дата и время',
   boolean: 'Логическое',
   text: 'Текст',
+  dictionary: 'Справочник',
 }
 const select =
   'h-11 w-full rounded-[10px] border border-input bg-card px-3 text-base disabled:opacity-75 sm:h-10 sm:text-sm'
@@ -56,8 +59,25 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
     control,
     handleSubmit,
     setValue,
+    setError,
+    clearErrors,
     formState: { errors },
-  } = useForm<Settings>({ defaultValues: column ? settings.parse(column) : defaults })
+  } = useForm<Settings>({
+    defaultValues: column
+      ? {
+          ...defaults,
+          ...settings.parse(column),
+          options: column.options ?? [],
+          multiple: column.multiple ?? false,
+        }
+      : defaults,
+  })
+  const { fields, append, move, remove } = useFieldArray({ control, name: 'options' })
+  const type = useWatch({ control, name: 'type' })
+  const options = useWatch({ control, name: 'options' })
+  const multiple = useWatch({ control, name: 'multiple' })
+  const removed = column?.options?.some(({ uuid }) => !options?.some((item) => item.uuid === uuid))
+  const narrowed = column?.multiple && !multiple
   const name = useWatch({ control, name: 'title' })
   const fill = useWatch({ control, name: 'fill' })
   const preview = usePreview(op.kind === 'column' ? name.trim() : '', column?.uuid)
@@ -65,7 +85,30 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
   const confirm = handleSubmit((data) => {
     if (op.kind === 'delete') submit({ action: 'delete', uuid: op.uuid, target: op.target })
     else if (op.kind === 'row') submit({ action: 'add', name: data.title.trim() })
-    else submit({ action: 'column', settings: settings.parse(data), uuid: column?.uuid })
+    else {
+      const type = column?.type ?? data.type
+      const options = data.options ?? []
+      if (type === 'dictionary') {
+        const labels = options.map(({ label }) => label)
+        const issues = validateOptions(labels)
+        if (issues.some((issue) => issue !== true)) {
+          issues.forEach((issue, index) => {
+            if (issue !== true) setError(`options.${index}.label`, { message: issue })
+          })
+          return
+        }
+      }
+      submit({
+        action: 'column',
+        settings: settings.parse({
+          ...data,
+          type,
+          multiple: type === 'dictionary' ? !!data.multiple : null,
+          options: type === 'dictionary' ? options : null,
+        }),
+        uuid: column?.uuid,
+      })
+    }
   })
   return (
     <Dialog.Root
@@ -130,6 +173,106 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
                   </label>
                 )}
               </div>
+            )}
+            {showSettings && type === 'dictionary' && (
+              <fieldset className="grid min-w-0 gap-3 rounded-xl border p-3">
+                <legend className="px-1 font-semibold">Справочник</legend>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="size-5 accent-primary"
+                    {...register('multiple')}
+                  />
+                  Разрешить несколько значений
+                </label>
+                <p className="text-sm text-muted-foreground">
+                  Пустая ячейка показывает «Не выбрано».
+                </p>
+                {fields.map((field, index) => {
+                  const issue = errors.options?.[index]?.label?.message
+                  const label = 'Вариант ' + (index + 1)
+                  return (
+                    <div className="grid gap-1" key={field.id}>
+                      <div className="flex min-w-0 items-center gap-1">
+                        <Input
+                          {...register(`options.${index}.label`, {
+                            onChange: () => clearErrors('options'),
+                          })}
+                          aria-label={label}
+                          aria-invalid={!!issue}
+                          aria-describedby={issue ? field.id : undefined}
+                          placeholder={label}
+                        />
+                        <Button
+                          variant="ghost"
+                          className="shrink-0 px-2"
+                          type="button"
+                          aria-label={'Поднять вариант ' + (index + 1)}
+                          disabled={index === 0}
+                          onClick={() => {
+                            clearErrors('options')
+                            move(index, index - 1)
+                          }}
+                        >
+                          <ArrowUp />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="shrink-0 px-2"
+                          type="button"
+                          aria-label={'Опустить вариант ' + (index + 1)}
+                          disabled={index === fields.length - 1}
+                          onClick={() => {
+                            clearErrors('options')
+                            move(index, index + 1)
+                          }}
+                        >
+                          <ArrowDown />
+                        </Button>
+                        <Button
+                          variant="danger"
+                          className="shrink-0 px-2"
+                          type="button"
+                          aria-label={'Удалить вариант ' + (index + 1)}
+                          onClick={() => {
+                            clearErrors('options')
+                            remove(index)
+                          }}
+                        >
+                          <Trash2 />
+                        </Button>
+                      </div>
+                      {issue && (
+                        <p id={field.id} role="alert" className="text-sm text-destructive">
+                          {issue}
+                        </p>
+                      )}
+                    </div>
+                  )
+                })}
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  type="button"
+                  onClick={() => append({ label: '' })}
+                >
+                  <Plus />
+                  Добавить вариант
+                </Button>
+                {(removed || narrowed) && (
+                  <div role="status" className="grid gap-1 rounded-lg bg-accent p-3 text-sm">
+                    {removed && (
+                      <p>При сохранении ячейки с удалёнными вариантами будут очищены целиком.</p>
+                    )}
+                    {narrowed && (
+                      <p>
+                        При сохранении в остальных ячейках с несколькими вариантами останется первый
+                        по порядку справочника.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </fieldset>
             )}
             {showSettings && (
               <>

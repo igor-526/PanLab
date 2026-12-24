@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 
 from core.entities import CellValue, User
+from core.protocols.repositories import CosmeticRepositoryProtocol
 from core.schemas.api import (
     ColumnKey,
     ColumnOrder,
@@ -15,6 +16,7 @@ from core.schemas.api import (
 )
 from core.services import CosmeticCellService, CosmeticColumnService, CosmeticService, CosmeticTableService
 from depends.auth import current_user, current_user_for_update
+from depends.repositories import get_cosmetics
 from depends.services import (
     get_cosmetic_cell_service,
     get_cosmetic_column_service,
@@ -110,8 +112,9 @@ async def update_cosmetic_column(
     data: ColumnSettings,
     current: Annotated[tuple[User, UUID], Depends(current_user_for_update)],
     service: Annotated[CosmeticColumnService, Depends(get_cosmetic_column_service)],
+    rows: Annotated[CosmeticRepositoryProtocol, Depends(get_cosmetics)],
 ) -> None:
-    await service.change(current[1], column, data)
+    await service.change(current[1], column, data, rows)
 
 
 @router.post("/columns/{column}/pin", status_code=204)

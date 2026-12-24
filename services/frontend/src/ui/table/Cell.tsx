@@ -3,9 +3,10 @@ import { Check, X } from 'lucide-react'
 import { Popover, Tooltip } from 'radix-ui'
 import { useForm } from 'react-hook-form'
 import { formatDateTime, toLocal, toUTC } from '@/lib/dateTime'
-import type { Column, Value, FieldType } from '@/types/table'
+import type { Column, Dictionary, Value, FieldType } from '@/types/table'
 import { Button } from '@/ui/primitives/Button'
 import { Input } from '@/ui/primitives/Input'
+import { DictionaryEditor } from './DictionaryEditor'
 
 export function styleFor(style: Column['header']): CSSProperties {
   return {
@@ -218,7 +219,78 @@ function Editor({
   )
 }
 
-export function Cell({ column, value, onSave, refresh }: Props) {
+const cellButton =
+  'block min-h-12 min-w-0 flex-1 overflow-hidden px-3 py-2 -outline-offset-2 aria-disabled:cursor-default [&:not([aria-disabled=true])]:hover:bg-ring/10'
+
+function DictionaryCell({ column, value, onSave, refresh }: Props & { column: Dictionary }) {
+  const selected = Array.isArray(value) ? value : null
+  const first = column.options.find(({ uuid }) => selected?.includes(uuid))?.label ?? 'Не выбрано'
+  const count = (selected?.length ?? 0) - 1
+  const suffix = count > 0 ? ' (+' + count + ')' : ''
+  const label = useRef<HTMLSpanElement>(null)
+  const [clipped, setClipped] = useState(false)
+  useEffect(() => {
+    const element = label.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const measure = () => setClipped(element.scrollWidth > element.clientWidth)
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    measure()
+    return () => observer.disconnect()
+  }, [first, suffix, column.cell.bold, column.cell.italic])
+  const text = (
+    <span className="inline-flex max-w-full items-baseline gap-1 align-middle">
+      <span className="min-w-0 truncate" ref={label}>
+        {first}
+      </span>
+      {suffix && <span className="shrink-0">{suffix}</span>}
+    </span>
+  )
+  const hint = (element: ReactElement) => (
+    <Hint hint={column.cell.hint} full={clipped ? first : undefined}>
+      {element}
+    </Hint>
+  )
+  return onSave ? (
+    <DictionaryEditor
+      column={column}
+      selected={selected}
+      save={onSave}
+      refresh={refresh}
+      decorateTrigger={hint}
+      trigger={
+        <button
+          type="button"
+          aria-label={column.title + ', ' + first + suffix}
+          className={cellButton}
+          style={styleFor(column.cell)}
+        >
+          {text}
+        </button>
+      }
+    />
+  ) : (
+    hint(
+      <div
+        className="min-w-0 flex-1 px-3 py-2"
+        style={styleFor(column.cell)}
+        tabIndex={column.cell.hint || clipped ? 0 : undefined}
+      >
+        {text}
+      </div>,
+    )
+  )
+}
+
+export function Cell(props: Props) {
+  return props.column.type === 'dictionary' ? (
+    <DictionaryCell {...props} column={props.column} />
+  ) : (
+    <ScalarCell {...props} />
+  )
+}
+
+function ScalarCell({ column, value, onSave, refresh }: Props) {
   const { type, cell } = column
   const [initial, edit] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -284,7 +356,7 @@ export function Cell({ column, value, onSave, refresh }: Props) {
           aria-disabled={!onSave || busy}
           aria-busy={busy}
           onClick={start}
-          className="block min-h-12 min-w-0 flex-1 overflow-hidden px-3 py-2 -outline-offset-2 aria-disabled:cursor-default [&:not([aria-disabled=true])]:hover:bg-ring/10"
+          className={cellButton}
           style={styleFor(cell)}
         >
           <span className="block truncate" ref={label}>

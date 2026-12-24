@@ -1,3 +1,4 @@
+import { caseFold } from 'unicode-case-folding'
 import { z } from 'zod'
 
 export const fieldType = z.enum([
@@ -8,6 +9,7 @@ export const fieldType = z.enum([
   'date',
   'time',
   'datetime',
+  'dictionary',
 ])
 export type FieldType = z.infer<typeof fieldType>
 const appearance = z.object({
@@ -17,7 +19,31 @@ const appearance = z.object({
   italic: z.boolean(),
   underline: z.boolean(),
 })
+function trimOption(label: string) {
+  // Python strip() включает четыре разделителя U+001C…U+001F и сохраняет BOM.
+  // eslint-disable-next-line no-control-regex
+  return label.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu, '')
+}
+const option = z.object({
+  uuid: z.uuid(),
+  label: z.string().transform(trimOption).pipe(z.string().min(1)),
+})
+export function validateOptions(labels: string[]) {
+  // unicode-case-folding 1.1.1 использует Unicode 17, как Python на сервере.
+  const normalized = labels.map((label) => caseFold(trimOption(label)))
+  const counts = new Map<string, number>()
+  for (const label of normalized) counts.set(label, (counts.get(label) ?? 0) + 1)
+  return normalized.map((label) => {
+    if (label.includes('\0')) return 'Название содержит недопустимый символ'
+    if (!label) return 'Введите название варианта'
+    if (label === 'не выбрано') return 'Название «Не выбрано» зарезервировано'
+    if (counts.get(label)! > 1) return 'Названия вариантов должны различаться'
+    return true
+  })
+}
 export const settings = z.object({
+  multiple: z.boolean().nullish(),
+  options: z.array(option.partial({ uuid: true })).nullish(),
   title: z.string().trim().min(1),
   type: fieldType,
   editable: z.boolean(),
@@ -30,7 +56,7 @@ export const settings = z.object({
 })
 export type Settings = z.infer<typeof settings>
 export const slug = z.string().regex(/^[a-z0-9_]+$/)
-const column = settings.extend({
+const baseColumn = settings.extend({
   uuid: z.uuid(),
   key: slug,
   pinned: z.boolean(),
@@ -39,8 +65,26 @@ const column = settings.extend({
   filterable: z.boolean(),
   sortable: z.boolean(),
 })
+const dictionary = baseColumn.extend({
+  type: z.literal('dictionary'),
+  multiple: z.boolean(),
+  options: z.array(option).refine((items) => {
+    const ids = new Set(items.map((item) => item.uuid))
+    const labels = items.map((item) => item.label)
+    return ids.size === items.length && validateOptions(labels).every((issue) => issue === true)
+  }),
+})
+export type Dictionary = z.infer<typeof dictionary>
+const column = z.discriminatedUnion('type', [
+  dictionary,
+  baseColumn.extend({
+    type: fieldType.exclude(['dictionary']),
+    multiple: z.null().optional(),
+    options: z.null().optional(),
+  }),
+])
 export type Column = z.infer<typeof column>
-const value = z.union([z.string(), z.number(), z.boolean(), z.null()])
+const value = z.union([z.string(), z.number(), z.boolean(), z.array(z.uuid()).min(1), z.null()])
 export type Value = z.infer<typeof value>
 const row = z.object({
   uuid: z.uuid(),

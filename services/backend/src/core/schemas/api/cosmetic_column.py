@@ -18,8 +18,8 @@ class ColumnStyle(BaseSchema):
     underline: StrictBool = Field(default=..., description="Подчёркивание текста")
 
 
-class ColumnSettings(BaseSchema):
-    """Настройки пользовательского атрибута при создании и изменении."""
+class ColumnAppearance(BaseSchema):
+    """Название, тип, оформление и доступность редактирования колонки."""
 
     model_config = ConfigDict(extra="forbid")
     title: str = Field(default=..., description="Отображаемое название колонки")
@@ -28,6 +28,30 @@ class ColumnSettings(BaseSchema):
     header: ColumnStyle = Field(default=..., description="Оформление заголовка")
     cell: ColumnStyle = Field(default=..., description="Оформление значений")
     fill: str | None = Field(default=..., description="Цвет фона ячеек #RRGGBB или null без заливки")
+    multiple: StrictBool | None = Field(default=None, description="Разрешён множественный выбор, null вне справочника")
+
+
+class DictionaryOptionInput(BaseSchema):
+    """Название и идентификатор варианта при изменении справочника."""
+
+    model_config = ConfigDict(extra="forbid")
+    label: str = Field(default=..., description="Отображаемое название варианта")
+    uuid: UUID | None = Field(default=None, description="UUID существующего варианта, null для нового варианта")
+
+
+class DictionaryOptionOutput(BaseSchema):
+    """Название и постоянный идентификатор варианта справочника."""
+
+    label: str = Field(default=..., description="Отображаемое название варианта")
+    uuid: UUID = Field(default=..., description="Постоянный идентификатор варианта")
+
+
+class ColumnSettings(ColumnAppearance):
+    """Настройки пользовательского атрибута при создании и изменении."""
+
+    options: list[DictionaryOptionInput] | None = Field(
+        default=None, description="Полный список вариантов в новом порядке, null вне справочника"
+    )
 
 
 class ColumnOrder(BaseSchema):
