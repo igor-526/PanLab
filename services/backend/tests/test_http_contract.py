@@ -38,7 +38,17 @@ def test_documented_responses() -> None:
         "/api/integrations/me",
         "/api/integrations/cosmetics/schema",
         "/api/integrations/cosmetics/query",
+        "/api/integrations/cosmetics/rows",
         "/api/integrations/cosmetics/rows/{row}",
+        "/api/integrations/cosmetics/rows/{row}/cells/{column}",
+        "/api/integrations/cosmetics/columns",
+        "/api/integrations/cosmetics/columns/order",
+        "/api/integrations/cosmetics/columns/formula",
+        "/api/integrations/cosmetics/columns/{column}",
+        "/api/integrations/cosmetics/columns/{column}/pin",
+        "/api/integrations/cosmetics/columns/{column}/options",
+        "/api/integrations/cosmetics/columns/{column}/formula",
+        "/api/integrations/cosmetics/formulas/validate",
         "/api/knowledge/articles",
         "/api/knowledge/articles/{article_id}",
         "/api/knowledge/articles/{article_id}/rename",
@@ -61,9 +71,14 @@ def test_documented_responses() -> None:
                 and method != "get"
                 and not path.endswith(("formula-preview", "/query"))
             )
+            written = path.startswith("/api/integrations/cosmetics") and (
+                method == "delete" or (method == "post" and not path.endswith(("/options", "/validate", "/query")))
+            )
+            created = path.endswith(("/cosmetics/rows", "/cosmetics/columns", "/columns/formula"))
             success = (
                 "204"
                 if empty
+                or (written and not created)
                 or (method == "delete" and path.endswith("/integration-token"))
                 or (method == "post" and path.endswith("/{article_id}"))
                 else "200"

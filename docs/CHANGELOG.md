@@ -2,6 +2,15 @@
 
 ## Не выпущено
 
+- MCP умеет менять таблицу косметики и работать с формулами. Инструменты `create_cosmetic`,
+  `rename_cosmetic`, `update_cosmetic_cell`, `delete_cosmetic`, `create_column`, `update_column`,
+  `delete_column`, `reorder_columns`, `pin_column`, `set_dictionary_options`, `get_formula_guide`,
+  `validate_formula`, `create_formula_column`, `update_formula`, ресурс `panlab://formulas/guide` и
+  промпты `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`. Удаляющие инструменты
+  помечены `destructiveHint`. Backend получил маршруты записи под `/api/integrations/cosmetics`.
+  Руководство по формулам копируется в образ mcp-service из `docs/instructions/formulas.md`. Миграции не нужны,
+  после обновления выполните `make be` и `make mcp`.
+
 - Frontend получил переменную сборки `VITE_API_BASE_URL` (пусто, `auto` или URL). Режим
   `auto` обращается к `api.<домен frontend>`, запросы на другой origin идут с cookie.
   Прод-образ nginx больше не проксирует `/api/`, прокси остался в `nginx.local.conf` для

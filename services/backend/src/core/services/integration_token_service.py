@@ -42,9 +42,9 @@ class IntegrationTokenService:
     async def revoke(self, user: User) -> None:
         await self._tokens.delete(user.id)
 
-    async def authenticate(self, raw: str | None) -> tuple[User, UUID]:
+    async def authenticate(self, raw: str | None, *, lock: bool = False) -> tuple[User, UUID]:
         token = await self._tokens.by_hash(self._codec.digest(raw)) if raw else None
-        account = await self._users.by_uuid(token.user_id) if token else None
+        account = await self._users.by_uuid(token.user_id, lock=lock) if token else None
         if account is None or not account[0].is_active:
             raise UnauthorizedError("Токен интеграции недействителен")
         return account

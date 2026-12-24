@@ -41,8 +41,9 @@
 
 ## Инструменты
 
-Все инструменты помечены `readOnlyHint`, описания на английском. Колонки и строки адресуются только по UUID,
-наименование — нулевым UUID `00000000-0000-0000-0000-000000000000`.
+Описания на английском. Инструменты чтения помечены `readOnlyHint`, инструменты записи — нет, удаляющие
+помечены `destructiveHint`. Колонки и строки адресуются только по UUID,
+наименование — нулевым UUID `00000000-0000-0000-0000-000000000000`. Операции одиночные, пакетных нет.
 
 | Инструмент | Назначение |
 | --- | --- |
@@ -76,7 +77,51 @@
 
 Границы `limit` и `offset` проверяет backend, ошибка приходит с его текстом. Backend-маршруты —
 `GET /api/integrations/cosmetics/schema`, `POST /api/integrations/cosmetics/query`, `GET /api/integrations/cosmetics/rows/{row}`.
-Записи пока нет, она появится на следующем этапе.
+
+### Запись строк и колонок
+
+| Инструмент | Назначение |
+| --- | --- |
+| `create_cosmetic(name)` | Создать средство, ответ `{uuid}` |
+| `rename_cosmetic(row, name)` | Переименовать |
+| `update_cosmetic_cell(row, column, value)` | Записать одну ячейку, `null` очищает. Формат значения по типам — в описании инструмента |
+| `delete_cosmetic(row)` | Удалить средство (`destructiveHint`) |
+| `create_column(title, type, editable, multiple, options)` | Создать обычную колонку, ответ `{uuid}` |
+| `update_column(column, changes)` | Частично изменить `title`, `editable`, `multiple`, `fill`, `hint`. Явный `null` в `fill` снимает заливку |
+| `delete_column(column)` | Удалить колонку (`destructiveHint`). Источник формулы отклоняется с названием формулы |
+| `reorder_columns(uuids)` | Порядок всех дополнительных колонок без наименования |
+| `pin_column(column, pinned)` | Закрепить или открепить |
+| `set_dictionary_options(column, options)` | Полный список вариантов: существующие `{uuid, label}`, новые `{label}`. Пропущенные удаляются, их значения в ячейках очищаются. Ответ содержит UUID вариантов |
+
+Значения ячеек по типам: text — строка, integer — целое, decimal — число, boolean — `true`/`false`, date — `YYYY-MM-DD`,
+time — `HH:MM`, datetime — `YYYY-MM-DDTHH:MM:00Z` (UTC), dictionary — список UUID вариантов (один элемент при `multiple=false`).
+Запись в формульную или нередактируемую колонку, неверный тип, чужой UUID и неизвестный вариант возвращают ошибку с текстом backend, данные не меняются.
+
+**Деструктивные вызовы.** `delete_cosmetic` и `delete_column` безвозвратно удаляют данные. Серверного подтверждения нет.
+Описание инструментов требует вызывать их только после явной просьбы пользователя, а при неявной сначала спросить подтверждение в чате.
+
+### Формулы
+
+| Инструмент | Назначение |
+| --- | --- |
+| `get_formula_guide` | Руководство по языку формул, ресурс `panlab://formulas/guide` отдаёт тот же текст |
+| `validate_formula(expression, type)` | Проверка без изменений (`readOnlyHint`). Ответ `{valid, errors, preview}`, превью до 5 строк. `valid=false` при ошибке разбора или типов, а также при ошибке вычисления в строке превью (например деление на ноль) |
+| `create_formula_column(title, type, expression)` | Проверяет и создаёт колонку. Ответ `{saved, uuid, errors, warnings, preview}`. При ошибке разбора колонка не создаётся. Ошибки вычисления в отдельных строках не мешают сохранению и приходят в `warnings` |
+| `update_formula(column, expression)` | Меняет выражение формульной колонки, ревизию сервис подставляет сам |
+
+Руководство читается из `docs/instructions/formulas.md`, файл копируется в образ при сборке (`additional_contexts` в compose,
+путь `FORMULAS_GUIDE_PATH`, по умолчанию `/app/docs/formulas.md`) и в код не дублируется. Формула читает только обычные колонки,
+поэтому для сложной логики создайте вспомогательные обычные колонки, заполните их и сошлитесь на них через `col("Название")`.
+
+### Промпты
+
+`prompts/list` содержит `fill_table(task)`, `create_formula_column_with_helpers(goal)` и `cleanup_columns(focus)`.
+Каждый описывает шаги и ссылается на инструменты по именам.
+
+Backend-маршруты записи лежат под `/api/integrations/cosmetics`: `POST|DELETE /rows[/{row}]`, `POST /rows/{row}/cells/{column}`,
+`POST /columns`, `POST|DELETE /columns/{column}`, `POST /columns/order`, `POST /columns/{column}/pin`, `POST /columns/{column}/options`,
+`POST /columns/formula`, `POST /columns/{column}/formula`, `POST /formulas/validate`. Создание строки и колонки отвечает 200 с `{uuid}`,
+остальная запись — 204. Контекст источников и ревизию формулы подставляет backend.
 
 ## Деплой
 

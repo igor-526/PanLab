@@ -4,7 +4,11 @@ from mcp_types import ToolAnnotations
 from core.schemas import Whoami
 from depends.services import get_whoami
 
+from .columns import register_column_tools
 from .errors import tool_errors
+from .formulas import register_formula_tools
+from .prompts import register_prompts
+from .rows import register_row_tools
 from .tables import register_table_tools
 
 
@@ -19,3 +23,7 @@ def register_tools(server: MCPServer) -> None:
         return await get_whoami().whoami()
 
     register_table_tools(server)
+    register_row_tools(server)
+    register_column_tools(server)
+    register_formula_tools(server)
+    register_prompts(server)

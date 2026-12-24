@@ -21,6 +21,8 @@ from core.services import (
     CosmeticService,
     CosmeticTableService,
     FolderService,
+    IntegrationColumnService,
+    IntegrationFormulaService,
     IntegrationTokenService,
     ProfileService,
     RegistrationService,
@@ -114,3 +116,20 @@ def get_cosmetic_integration_service(
     table: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
 ) -> CosmeticIntegrationService:
     return CosmeticIntegrationService(table)
+
+
+def get_integration_column_service(
+    service: Annotated[CosmeticColumnService, Depends(get_cosmetic_column_service)],
+    columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+    rows: Annotated[CosmeticRepositoryProtocol, Depends(get_cosmetics)],
+) -> IntegrationColumnService:
+    return IntegrationColumnService(service, columns, rows)
+
+
+def get_integration_formula_service(
+    service: Annotated[CosmeticColumnService, Depends(get_cosmetic_column_service)],
+    table: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+    columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+    editor: Annotated[IntegrationColumnService, Depends(get_integration_column_service)],
+) -> IntegrationFormulaService:
+    return IntegrationFormulaService(service, table, columns, editor)

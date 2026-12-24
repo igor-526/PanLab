@@ -31,7 +31,7 @@ class IntegrationClient:
             raise UnauthorizedError(INVALID_TOKEN)
         if response.status_code == 400:
             raise ClientError(self._detail(response))
-        if response.status_code != 200:
+        if response.status_code not in {200, 204}:
             logger.error("Неожиданный ответ backend: %s", response.status_code)
             raise ClientError("Backend вернул неожиданный ответ")
         return response

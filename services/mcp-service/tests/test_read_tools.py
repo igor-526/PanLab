@@ -17,7 +17,11 @@ from utils.token_context import request_token
 
 from .test_service import PROFILE, TOKEN, backend_client, call, rpc, running
 
-ROW: dict = {"uuid": "6f1c1c1e-0000-4000-8000-000000000010", "name": "Гель", "cells": {NULL_UUID.replace("0", "1", 1): None}}
+ROW: dict = {
+    "uuid": "6f1c1c1e-0000-4000-8000-000000000010",
+    "name": "Гель",
+    "cells": {NULL_UUID.replace("0", "1", 1): None},
+}
 OPTION = {"uuid": "6f1c1c1e-0000-4000-8000-000000000020", "label": "А"}
 SCHEMA = {
     "columns": [
@@ -72,8 +76,10 @@ async def test_tools_listed_read_only(monkeypatch) -> None:
         http.state["handler"] = backend
         listed = (await call(http, PATH, rpc("tools/list"))).json()["result"]["tools"]
         by_name = {t["name"]: t for t in listed}
-        assert set(by_name) == {"whoami", "get_table_schema", "list_cosmetics", "search_cosmetics", "get_cosmetic"}
-        for item in by_name.values():
+        reading = {"whoami", "get_table_schema", "list_cosmetics", "search_cosmetics", "get_cosmetic"}
+        assert reading <= set(by_name)
+        for name in reading:
+            item = by_name[name]
             assert item["annotations"]["readOnlyHint"] is True and item["description"].isascii()
         filter_schema = by_name["search_cosmetics"]["inputSchema"]["properties"]
         assert {"filter", "sort", "limit", "offset"} == set(filter_schema)
@@ -157,7 +163,8 @@ async def test_repository_and_service_direct() -> None:
     service = CosmeticReadService(repo, RequestToken())
     reset = request_token.set(TOKEN)
     try:
-        page = await service.search(FilterSpec(), [SortRule(column=UUID(NULL_UUID), direction=SortDirection.ASC)], 50, 0)
+        rules = [SortRule(column=UUID(NULL_UUID), direction=SortDirection.ASC)]
+        page = await service.search(FilterSpec(), rules, 50, 0)
         assert page.next_offset is None and page.total == 3
     finally:
         request_token.reset(reset)
@@ -167,5 +174,5 @@ async def test_inprocess_lists_new_tools() -> None:
     async with Client(main.mcp) as client:
         names = {t.name for t in (await client.list_tools()).tools}
         assert {"get_table_schema", "list_cosmetics", "search_cosmetics", "get_cosmetic"} <= names
-        assert [str(r.uri) for r in (await client.list_resources()).resources] == ["panlab://schema"]
+        assert "panlab://schema" in [str(r.uri) for r in (await client.list_resources()).resources]
     assert PROFILE

@@ -155,6 +155,7 @@ async def test_single_row_and_errors(api: AsyncClient, other: AsyncClient, fille
 def test_openapi() -> None:
     schema = main.app.openapi()
     for path in ("/schema", "/query", "/rows/{row}"):
-        for operation in schema["paths"]["/api/integrations/cosmetics" + path].values():
-            assert set(operation["responses"]) <= {"200", "400", "401"}
+        for method, operation in schema["paths"]["/api/integrations/cosmetics" + path].items():
+            if method != "delete" and not (path == "/rows/{row}" and method == "post"):
+                assert set(operation["responses"]) <= {"200", "400", "401"}
             assert operation["tags"] == ["Интеграции"]

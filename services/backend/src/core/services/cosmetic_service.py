@@ -9,8 +9,10 @@ class CosmeticService:
     def __init__(self, rows: CosmeticRepositoryProtocol) -> None:
         self._rows = rows
 
-    async def create(self, workspace: UUID, name: str) -> None:
-        await self._rows.create(workspace, Cosmetic(id=uuid7(), name=name))
+    async def create(self, workspace: UUID, name: str) -> UUID:
+        cosmetic = Cosmetic(id=uuid7(), name=name)
+        await self._rows.create(workspace, cosmetic)
+        return cosmetic.id
 
     async def rename(self, workspace: UUID, row: UUID, name: str) -> None:
         if not await self._rows.rename(workspace, Cosmetic(id=row, name=name)):

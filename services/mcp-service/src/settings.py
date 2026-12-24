@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     debug: bool = False
     environment: str = "development"
     backend_url: str = Field(default="http://backend-service:8000", description="Адрес backend без завершающего слэша")
+    formulas_guide_path: str = Field(
+        default="/app/docs/formulas.md", description="Файл руководства по формулам, копируется в образ при сборке"
+    )
 
 
 class SentrySettings(BaseSettings):

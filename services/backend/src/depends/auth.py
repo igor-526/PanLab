@@ -44,3 +44,11 @@ async def integration_user(
 ) -> tuple[User, UUID]:
     # Заголовок необязателен для валидатора, чтобы отсутствие токена давало 401, а не 400.
     return await service.authenticate(token)
+
+
+async def integration_user_for_update(
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token)],
+    token: Annotated[str | None, Header(alias="X-Integration-Token")] = None,
+) -> tuple[User, UUID]:
+    # Запись идёт под блокировкой пользователя, как у cookie-маршрутов с current_user_for_update.
+    return await service.authenticate(token, lock=True)

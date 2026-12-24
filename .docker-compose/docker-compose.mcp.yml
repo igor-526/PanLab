@@ -1,6 +1,9 @@
 services:
   mcp-service:
-    build: ../services/mcp-service
+    build:
+      context: ../services/mcp-service
+      additional_contexts:
+        docs: ../docs/instructions
     image: panlab-mcp:latest
     extra_hosts:
       - "host.docker.internal:host-gateway"

@@ -110,7 +110,7 @@ class CosmeticColumnService:
             result.append(DictionaryOption(uuid=option.uuid or uuid7(), label=option.label))
         return result
 
-    async def create(self, workspace: UUID, data: ColumnSettings) -> None:
+    async def create(self, workspace: UUID, data: ColumnSettings) -> UUID:
         title = CosmeticColumn.validate_title(data.title)
         columns = await self._columns.all(workspace)
         position = columns[-1].position + 1 if columns else 0
@@ -125,6 +125,7 @@ class CosmeticColumnService:
             **data.model_dump(exclude={"title", "options", "formula"}),
         )
         await self._columns.create(workspace, item)
+        return item.id
 
     async def change(
         self, workspace: UUID, column: UUID, data: ColumnSettings, rows: CosmeticRepositoryProtocol
