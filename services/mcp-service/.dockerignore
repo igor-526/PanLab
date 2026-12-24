@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!src/
+**/__pycache__/
+**/*.py[cod]
+**/.env
+
+!scripts/start.sh

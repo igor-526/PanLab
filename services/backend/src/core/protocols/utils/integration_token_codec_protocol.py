@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class IntegrationTokenCodecProtocol(Protocol):
+    def generate(self) -> str: ...
+    def digest(self, token: str) -> str: ...

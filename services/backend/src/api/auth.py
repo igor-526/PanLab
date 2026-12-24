@@ -4,10 +4,20 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 
 from core.entities import User
-from core.schemas.api import AuthSettings, ErrorResponse, Login, PasswordChange, Profile, ProfileUpdate, Registration
-from core.services import AuthService, ProfileService, RegistrationService, SessionService
+from core.schemas.api import (
+    AuthSettings,
+    ErrorResponse,
+    IntegrationTokenIssued,
+    IntegrationTokenStatus,
+    Login,
+    PasswordChange,
+    Profile,
+    ProfileUpdate,
+    Registration,
+)
+from core.services import AuthService, IntegrationTokenService, ProfileService, RegistrationService, SessionService
 from depends.auth import check_registration, current_user, current_user_for_update, refresh_claims
-from depends.services import get_auth, get_profile, get_registration, get_session_service
+from depends.services import get_auth, get_integration_token, get_profile, get_registration, get_session_service
 from depends.utils import get_settings, get_tokens
 from settings import Settings
 from utils.tokens import TokenCookies
@@ -65,3 +75,27 @@ async def refresh(
 @router.post("/logout", status_code=204)
 async def logout(tokens: Annotated[TokenCookies, Depends(get_tokens)]) -> None:
     tokens.clear()
+
+
+@router.get("/integration-token", responses=UNAUTHORIZED)
+async def integration_token_status(
+    current: Annotated[tuple[User, UUID], Depends(current_user)],
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token)],
+) -> IntegrationTokenStatus:
+    return await service.status(current[0])
+
+
+@router.post("/integration-token", responses=UNAUTHORIZED)
+async def issue_integration_token(
+    current: Annotated[tuple[User, UUID], Depends(current_user_for_update)],
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token)],
+) -> IntegrationTokenIssued:
+    return await service.issue(current[0])
+
+
+@router.delete("/integration-token", status_code=204, responses=UNAUTHORIZED)
+async def revoke_integration_token(
+    current: Annotated[tuple[User, UUID], Depends(current_user_for_update)],
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token)],
+) -> None:
+    await service.revoke(current[0])

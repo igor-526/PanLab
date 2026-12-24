@@ -2,7 +2,9 @@
 
 Единый источник правил — `.agents/skills/`. Проектные skills:
 `project-pipeline`, `frontend`, `versioning`, `completion`, `smoke`,
-[`formulas`](../../.agents/skills/formulas/SKILL.md). Их `SKILL.md` содержит
+[`formulas`](../../.agents/skills/formulas/SKILL.md),
+[`mcp-smoke`](../../.agents/skills/mcp-smoke/SKILL.md). Роль [mcp](../../agents/mcp.md)
+владеет `services/mcp-service`, `docs/instructions/mcp.md`, compose MCP и скиллом `mcp-smoke`. Их `SKILL.md` содержит
 YAML `name` / `description` и русскую инструкцию. Role-файлы `agents/*.md`
 и CLI адаптеры только выбирают роль/ссылаются на источник, не копируют правила.
 OpenSpec-generated `openspec-*` здесь же: используйте их как есть; не создавайте
@@ -54,6 +56,8 @@ slash-команд, для Cursor — меню skills доступной пов�
 `make be`. Обязательный [smoke](smoke.md) проходит на обновлённом контейнере.
 Перед передачей результата оставьте контейнер запущенным и повторно проверьте
 `GET /health`.
+После изменений MCP или `/api/integrations` дополнительно выполняйте `make mcp`
+и smoke по `mcp-smoke`, оба контейнера оставляйте запущенными.
 `completion` активируется только отдельной прямой командой. Финальная sync,
 archive, commit, tag, выпуск, новая ветка и закрытие не следуют из PASS.
 

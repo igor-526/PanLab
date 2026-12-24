@@ -71,6 +71,17 @@ Brief совпадает именем с задачей; структура — 
 
 Явно назначенный исполнитель работает в своей роли, не запускает весь DAG заново.
 
+### Роль MCP
+
+`agents/mcp.md` работает после planner вместо или вместе с backend, когда задача
+касается `services/mcp-service`. Write scope: `services/mcp-service`,
+`docs/instructions/mcp.md`, `.docker-compose/docker-compose.mcp.yml`, скилл `mcp-smoke`
+и своя секция brief `## MCP`. Интеграционное API и токен остаются у backend.
+Обязательны `make format`, `make lint`, `make test`, `basedpyright` сервиса, затем
+`make mcp`, smoke по `mcp-smoke` и `/health`. После изменений MCP или
+`/api/integrations` всегда пересобирайте `make mcp` и повторяйте smoke. Для изменений
+backend, затрагивающих `/api/integrations`, smoke MCP выполняется так же.
+
 ## Ответственность ролей
 
 ### Router

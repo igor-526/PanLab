@@ -6,6 +6,7 @@ from .cosmetic_service import CosmeticService
 from .cosmetic_table_service import CosmeticTableService
 from .folder_service import FolderService
 from .formula_service import FormulaService
+from .integration_token_service import IntegrationTokenService
 from .profile_service import ProfileService
 from .registration_service import RegistrationService
 from .session_service import SessionService
@@ -20,6 +21,7 @@ __all__ = [
     "FormulaService",
     "ArticleService",
     "AuthService",
+    "IntegrationTokenService",
     "ProfileService",
     "RegistrationService",
     "SessionService",

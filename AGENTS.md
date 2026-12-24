@@ -18,6 +18,10 @@ Discovery, ограничения CLI и источники: `docs/instructions/
 После исправлений повторяйте сборку и smoke. Оставляйте контейнер запущенным
 и проверьте доступность `/health` перед передачей результата.
 
+Для работ с `services/mcp-service` или `/api/integrations` назначается роль
+`agents/mcp.md` (скилл `.agents/skills/mcp-smoke/SKILL.md`). После изменений MCP
+или интеграционного API пересоберите `make mcp` и пройдите smoke MCP.
+
 Для работ UI читайте `.agents/skills/frontend/SKILL.md` и
 `docs/instructions/frontend.md`; исполнение остаётся в DAG через backend-роль
 с явным write scope (отдельная обязательная роль в цепочке не нужна).

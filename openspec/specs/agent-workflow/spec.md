@@ -1,0 +1,21 @@
+# agent-workflow Specification
+
+## Purpose
+
+TBD - created by archiving change mcp-foundation. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Роль mcp
+`agents/mcp.md` SHALL описывать роль, владеющую `services/mcp-service`, `docs/instructions/mcp.md`, `.docker-compose/docker-compose.mcp.yml` и скиллом `mcp-smoke`, и обязательные проверки: `make format`, `make lint`, `make test`, `basedpyright`, `make mcp`, smoke и `/health`. Роль MUST быть описана в `AGENTS.md`, `project-pipeline`, `docs/instructions/agents.md`, router, planner и quality_gate (чеклист MCP).
+
+#### Scenario: Правило пересборки
+- **WHEN** меняется MCP или `/api/integrations`
+- **THEN** выполняется `make mcp` и smoke по `mcp-smoke`, контейнеры остаются запущенными
+
+### Requirement: Скилл mcp-smoke
+Скилл SHALL содержать пошаговую проверку с динамическим определением адресов, локальный `mcp.json` с токеном и `scripts/mcp_call.py` на официальном MCP-клиенте. Исключение из правила «smoke без скриптов» MUST быть зафиксировано в скилле и `docs/instructions/smoke.md`.
+
+#### Scenario: Smoke
+- **WHEN** выполняется скилл на пересобранных `make be` и `make mcp`
+- **THEN** через `/t/<token>/mcp` и Bearer получен список инструментов и вызван `whoami`, неверный токен даёт ошибку, перевыпуск отключает старую ссылку

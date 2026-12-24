@@ -7,10 +7,11 @@ from core.protocols.repositories import (
     CosmeticColumnRepositoryProtocol,
     CosmeticRepositoryProtocol,
     FolderRepositoryProtocol,
+    IntegrationTokenRepositoryProtocol,
     UserRepositoryProtocol,
     WorkspaceRepositoryProtocol,
 )
-from core.protocols.utils import PasswordProtocol, TokenProtocol
+from core.protocols.utils import IntegrationTokenCodecProtocol, PasswordProtocol, TokenProtocol
 from core.services import (
     ArticleService,
     AuthService,
@@ -19,13 +20,22 @@ from core.services import (
     CosmeticService,
     CosmeticTableService,
     FolderService,
+    IntegrationTokenService,
     ProfileService,
     RegistrationService,
     SessionService,
 )
 
-from .repositories import get_articles, get_cosmetic_columns, get_cosmetics, get_folders, get_users, get_workspaces
-from .utils import get_passwords, get_tokens
+from .repositories import (
+    get_articles,
+    get_cosmetic_columns,
+    get_cosmetics,
+    get_folders,
+    get_integration_tokens,
+    get_users,
+    get_workspaces,
+)
+from .utils import get_integration_token_codec, get_passwords, get_tokens
 
 
 def get_registration(
@@ -89,3 +99,11 @@ def get_cosmetic_table_service(
     columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
 ) -> CosmeticTableService:
     return CosmeticTableService(rows, columns)
+
+
+def get_integration_token(
+    tokens: Annotated[IntegrationTokenRepositoryProtocol, Depends(get_integration_tokens)],
+    users: Annotated[UserRepositoryProtocol, Depends(get_users)],
+    codec: Annotated[IntegrationTokenCodecProtocol, Depends(get_integration_token_codec)],
+) -> IntegrationTokenService:
+    return IntegrationTokenService(tokens, users, codec)

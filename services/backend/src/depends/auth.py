@@ -1,14 +1,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends
+from fastapi import Depends, Header
 
 from core.entities import User
 from core.protocols.utils import TokenProtocol
-from core.services import RegistrationService, SessionService
+from core.services import IntegrationTokenService, RegistrationService, SessionService
 from settings import Settings
 
-from .services import get_session_service
+from .services import get_integration_token, get_session_service
 from .utils import get_settings, get_tokens
 
 
@@ -36,3 +36,11 @@ async def current_user_for_update(
     service: Annotated[SessionService, Depends(get_session_service)],
 ) -> tuple[User, UUID]:
     return await service.current(*claims, lock=True)
+
+
+async def integration_user(
+    service: Annotated[IntegrationTokenService, Depends(get_integration_token)],
+    token: Annotated[str | None, Header(alias="X-Integration-Token")] = None,
+) -> tuple[User, UUID]:
+    # Заголовок необязателен для валидатора, чтобы отсутствие токена давало 401, а не 400.
+    return await service.authenticate(token)

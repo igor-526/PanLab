@@ -20,6 +20,10 @@ curl -fsS http://localhost:8809/health
 Таблица подгружает строки порциями по 50, а кнопки справа от «Добавить колонку» открывают
 фильтрацию по группам условий и сортировку. API описан в
 [инструкции backend](docs/instructions/backend.md#пагинация-фильтрация-и-сортировка).
+Для управления через MCP-клиент (ChatGPT, Gemini и другие) выпустите токен интеграции
+(`POST /api/auth/integration-token`) и выполните `make mcp`. Сервис слушает порт 8811, подключение
+по `http://localhost:8811/t/<токен>/mcp` или заголовком Bearer на `/mcp`. Сейчас доступен инструмент
+`whoami`, подробности в [инструкции MCP](docs/instructions/mcp.md).
 В разделе «База знаний» можно вести личные статьи в Markdown,
 раскладывать их по папкам и редактировать визуально. Чтобы выбрать тему или установить
 приложение, откройте профиль по имени в шапке или по значку справа внизу на телефоне. Ответ сервиса проверки состояния —
@@ -43,4 +47,5 @@ curl -fsS http://localhost:8809/health
 - [Команды Make](docs/instructions/makefile.md)
 - [Контракт health](docs/instructions/api-health.md) и [проверка запущенного сервиса](docs/instructions/smoke.md)
 - [Запуск и проверка frontend](docs/instructions/frontend.md) и [дизайн-система](docs/branding/design.md)
+- [MCP-сервис и токен интеграции](docs/instructions/mcp.md)
 - [Работа агентов](docs/instructions/agents.md) и [входные инструкции](AGENTS.md)

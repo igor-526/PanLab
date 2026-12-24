@@ -11,6 +11,7 @@ from api.auth import router
 from api.cosmetics import router as cosmetics_router
 from api.folders import router as folders_router
 from api.http_errors import Application, BrowserCorsMiddleware, HttpContractMiddleware, http_error, validation_error
+from api.integrations import router as integrations_router
 from core.schemas.api import ErrorResponse
 from settings import SentrySettings, Settings
 from utils.configure_sentry import configure_sentry
@@ -44,6 +45,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE"],
 )
 app.include_router(router)
+app.include_router(integrations_router)
 app.include_router(cosmetics_router)
 app.include_router(articles_router)
 app.include_router(folders_router)

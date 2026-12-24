@@ -34,6 +34,8 @@ def test_documented_responses() -> None:
         "/api/auth/change-password",
         "/api/auth/refresh",
         "/api/auth/logout",
+        "/api/auth/integration-token",
+        "/api/integrations/me",
         "/api/knowledge/articles",
         "/api/knowledge/articles/{article_id}",
         "/api/knowledge/articles/{article_id}/rename",
@@ -56,10 +58,16 @@ def test_documented_responses() -> None:
                 and method != "get"
                 and not path.endswith(("formula-preview", "/query"))
             )
-            success = "204" if empty or (method == "post" and path.endswith("/{article_id}")) else "200"
+            success = (
+                "204"
+                if empty
+                or (method == "delete" and path.endswith("/integration-token"))
+                or (method == "post" and path.endswith("/{article_id}"))
+                else "200"
+            )
             expected = {success, "400"}
-            if path.startswith(("/api/knowledge/", "/api/cosmetics")) or path.endswith(
-                ("/login", "/me", "/change-password", "/refresh")
+            if path.startswith(("/api/knowledge/", "/api/cosmetics", "/api/integrations")) or path.endswith(
+                ("/login", "/me", "/change-password", "/refresh", "/integration-token")
             ):
                 expected.add("401")
             assert set(responses) == expected, path

@@ -8,6 +8,7 @@ from core.protocols.repositories import (
     CosmeticColumnRepositoryProtocol,
     CosmeticRepositoryProtocol,
     FolderRepositoryProtocol,
+    IntegrationTokenRepositoryProtocol,
     UserRepositoryProtocol,
     WorkspaceRepositoryProtocol,
 )
@@ -15,6 +16,7 @@ from repositories.article_repository import ArticleRepository
 from repositories.cosmetic_column_repository import CosmeticColumnRepository
 from repositories.cosmetic_repository import CosmeticRepository
 from repositories.folder_repository import FolderRepository
+from repositories.integration_token_repository import IntegrationTokenRepository
 from repositories.user_repository import UserRepository
 from repositories.workspace_repository import WorkspaceRepository
 from utils.database import get_session
@@ -50,3 +52,9 @@ def get_cosmetic_columns(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> CosmeticColumnRepositoryProtocol:
     return CosmeticColumnRepository(session)
+
+
+def get_integration_tokens(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> IntegrationTokenRepositoryProtocol:
+    return IntegrationTokenRepository(session)

@@ -21,6 +21,7 @@ from .cosmetic_table import (
 )
 from .error import ErrorResponse
 from .folder import FolderCreate, FolderInfo, FolderMove, FolderName, FolderSelection
+from .integration_token import IntegrationTokenIssued, IntegrationTokenStatus
 from .profile import Profile, ProfileUpdate
 from .table_query import (
     DEFAULT_LIMIT,
@@ -74,6 +75,8 @@ __all__ = [
     "SortRule",
     "TableQuery",
     "ErrorResponse",
+    "IntegrationTokenIssued",
+    "IntegrationTokenStatus",
     "AuthSettings",
     "Login",
     "PasswordChange",
