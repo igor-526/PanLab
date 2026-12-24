@@ -36,6 +36,9 @@ def test_documented_responses() -> None:
         "/api/auth/logout",
         "/api/auth/integration-token",
         "/api/integrations/me",
+        "/api/integrations/cosmetics/schema",
+        "/api/integrations/cosmetics/query",
+        "/api/integrations/cosmetics/rows/{row}",
         "/api/knowledge/articles",
         "/api/knowledge/articles/{article_id}",
         "/api/knowledge/articles/{article_id}/rename",
@@ -143,7 +146,13 @@ def test_origin_and_preflight() -> None:
     app = FastAPI()
     app.state.settings = SimpleNamespace(cors_origins=[trusted])
     app.add_middleware(HttpContractMiddleware)
-    app.add_middleware(BrowserCorsMiddleware, allow_origins=[trusted], allow_credentials=True, allow_methods=["POST"])
+    app.add_middleware(
+        BrowserCorsMiddleware,
+        allow_origins=[trusted],
+        allow_credentials=True,
+        allow_methods=["POST"],
+        allow_headers=["Content-Type"],
+    )
     writes: list[bool] = []
 
     @app.post("/write")
@@ -157,6 +166,9 @@ def test_origin_and_preflight() -> None:
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == trusted
     assert response.headers["access-control-allow-credentials"] == "true"
+    with_type = client.options("/write", headers=preflight | {"Access-Control-Request-Headers": "content-type"})
+    assert with_type.status_code == 200
+    assert "content-type" in with_type.headers["access-control-allow-headers"].lower()
     rejected = {"Origin": "https://other.example.com"}
     denied = client.options("/write", headers=preflight | rejected)
     assert denied.status_code == 400

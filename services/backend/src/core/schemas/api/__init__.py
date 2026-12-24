@@ -21,6 +21,13 @@ from .cosmetic_table import (
 )
 from .error import ErrorResponse
 from .folder import FolderCreate, FolderInfo, FolderMove, FolderName, FolderSelection
+from .integration_cosmetic import (
+    IntegrationCell,
+    IntegrationColumn,
+    IntegrationQueryResult,
+    IntegrationRow,
+    IntegrationSchema,
+)
 from .integration_token import IntegrationTokenIssued, IntegrationTokenStatus
 from .profile import Profile, ProfileUpdate
 from .table_query import (
@@ -75,6 +82,11 @@ __all__ = [
     "SortRule",
     "TableQuery",
     "ErrorResponse",
+    "IntegrationCell",
+    "IntegrationColumn",
+    "IntegrationQueryResult",
+    "IntegrationRow",
+    "IntegrationSchema",
     "IntegrationTokenIssued",
     "IntegrationTokenStatus",
     "AuthSettings",

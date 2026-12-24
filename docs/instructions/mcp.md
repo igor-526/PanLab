@@ -24,7 +24,7 @@
 
 `src` повторяет слои backend: `api` (инструменты и ASGI-middleware), `core/services`,
 `core/protocols/{repositories,utils}`, `core/schemas/{api,projections}`, `depends`, `repositories` (клиент backend), `utils`.
-Новый инструмент добавляют в `api/tools.py`, логику выносят в сервис `*_service.py`.
+Инструменты таблицы лежат в `api/tables.py`, новый инструмент добавляют в `api/tools.py` или аналогичный модуль, логику выносят в сервис `*_service.py`.
 
 ## Авторизация
 
@@ -41,7 +41,42 @@
 
 ## Инструменты
 
-`whoami` (`readOnlyHint`) возвращает владельца токена. Бизнес-инструменты таблицы появятся на следующих этапах.
+Все инструменты помечены `readOnlyHint`, описания на английском. Колонки и строки адресуются только по UUID,
+наименование — нулевым UUID `00000000-0000-0000-0000-000000000000`.
+
+| Инструмент | Назначение |
+| --- | --- |
+| `whoami` | Владелец токена |
+| `get_table_schema` | Колонки таблицы: `uuid`, `title`, `type`, `editable`, `pinned`, `multiple`, `options` (`{uuid, label}`), `formula`. Вызывать первым. Ресурс `panlab://schema` отдаёт те же данные |
+| `list_cosmetics(limit, offset)` | Страница строк без фильтра, `limit` 1–100 (по умолчанию 50), `offset` ≥ 0 |
+| `search_cosmetics(filter, sort, limit, offset)` | Фильтр (до 10 групп, до 20 условий) и сортировка (до 5 правил), структура как у `TableQuery` backend |
+| `get_cosmetic(row)` | Одна строка по UUID |
+
+Строка имеет вид `{uuid, name, cells: {<column_uuid>: значение}}`. Значение справочника — `{uuid, label}`,
+для множественного выбора список таких объектов, пустые значения `null`. Ответ страницы:
+`{total, rows, next_offset}`, `next_offset` не `null`, пока `offset + len(rows) < total`.
+
+Действия фильтра по типам колонок (значения enum backend):
+
+| Тип | Действия | Значение |
+| --- | --- | --- |
+| text | `equals`, `contains`, `regex` | строка |
+| integer, decimal | `equals`, `gt`, `gte`, `lt`, `lte` | число |
+| date, time, datetime | `equals`, `gt`, `gte`, `lt`, `lte` | `YYYY-MM-DD`, `HH:MM`, `YYYY-MM-DDTHH:MM:00Z` |
+| boolean | `is` | `true` или `false` |
+| dictionary | `in`, `not_in` | список UUID вариантов |
+
+Пример `search_cosmetics`: названия со словом «крем» по возрастанию.
+
+```json
+{"filter": {"groups": [{"logic": null, "conditions": [
+  {"logic": null, "column": "00000000-0000-0000-0000-000000000000", "operator": "contains", "value": "крем"}]}]},
+ "sort": [{"column": "00000000-0000-0000-0000-000000000000", "direction": "asc"}]}
+```
+
+Границы `limit` и `offset` проверяет backend, ошибка приходит с его текстом. Backend-маршруты —
+`GET /api/integrations/cosmetics/schema`, `POST /api/integrations/cosmetics/query`, `GET /api/integrations/cosmetics/rows/{row}`.
+Записи пока нет, она появится на следующем этапе.
 
 ## Деплой
 

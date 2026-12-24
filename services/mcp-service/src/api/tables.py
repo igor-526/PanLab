@@ -1,0 +1,126 @@
+import json
+from uuid import UUID
+
+from mcp.server.mcpserver import MCPServer
+from mcp_types import ToolAnnotations
+
+from core.schemas import CosmeticPage, CosmeticRow, FilterSpec, SortRule, TableSchema
+from depends.services import get_cosmetic_read
+
+from .errors import tool_errors
+
+NULL_UUID = "00000000-0000-0000-0000-000000000000"
+READ_ONLY = {"read_only_hint": True}
+
+SCHEMA_DESCRIPTION = (
+    "Return the structure of the cosmetics table: every column with uuid, title, type, editable, pinned, multiple, "
+    "dictionary options ({uuid, label}) and formula. Call this tool FIRST: all other tools address columns and rows "
+    f"by UUID only. The product name column has the nil UUID {NULL_UUID}."
+)
+
+
+def condition(logic: str | None, column: str, operator: str, value: object) -> dict[str, object]:
+    return {"logic": logic, "column": column, "operator": operator, "value": value}
+
+
+EXAMPLE_NAME = json.dumps(
+    {
+        "filter": {"groups": [{"logic": None, "conditions": [condition(None, NULL_UUID, "contains", "cream")]}]},
+        "sort": [{"column": NULL_UUID, "direction": "asc"}],
+    }
+)
+EXAMPLE_GROUPS = json.dumps(
+    {
+        "filter": {
+            "groups": [
+                {
+                    "logic": None,
+                    "conditions": [
+                        condition(None, "<volume uuid>", "gt", 50),
+                        condition("and", "<dictionary uuid>", "in", ["<option uuid>"]),
+                    ],
+                },
+                {"logic": "or", "conditions": [condition(None, NULL_UUID, "equals", "Soap")]},
+            ]
+        }
+    }
+)
+
+SEARCH_DESCRIPTION = f"""Search cosmetics with filters and sorting.
+Columns are referenced by UUID from get_table_schema (the product name column is {NULL_UUID}).
+
+filter.groups is a list of groups (max 10), each with up to 20 conditions.
+The first group and the first condition in a group have logic null,
+all others need logic "and" or "or" (and binds tighter than or). A condition is {{column, operator, value}}.
+sort is a list of up to 5 rules {{column, direction}} with direction "asc" or "desc".
+Empty values always go last.
+limit is 1-100 (default 50), offset is 0 or more. If next_offset is not null, call again with offset=next_offset.
+
+Allowed operators by column type:
+| column type | operators | value |
+| text | equals, contains, regex | string |
+| integer, decimal | equals, gt, gte, lt, lte | number |
+| date | equals, gt, gte, lt, lte | "YYYY-MM-DD" |
+| time | equals, gt, gte, lt, lte | "HH:MM" |
+| datetime | equals, gt, gte, lt, lte | "YYYY-MM-DDTHH:MM:00Z" (UTC) |
+| boolean | is | true or false |
+| dictionary | in, not_in | list of option UUIDs |
+Formula columns are filtered and sorted by their computed value according to their result type.
+
+Example 1, names containing "cream" sorted by name:
+{EXAMPLE_NAME}
+Example 2, volume over 50 and dictionary option chosen, or name equal to "Soap":
+{EXAMPLE_GROUPS}"""
+
+
+def register_table_tools(server: MCPServer) -> None:
+    @server.tool(
+        name="get_table_schema",
+        description=SCHEMA_DESCRIPTION,
+        annotations=ToolAnnotations(title="Get table schema", **READ_ONLY),
+    )
+    @tool_errors
+    async def get_table_schema() -> TableSchema:
+        return await get_cosmetic_read().schema()
+
+    @server.resource(
+        "panlab://schema",
+        name="schema",
+        description="Structure of the cosmetics table, same data as the get_table_schema tool.",
+        mime_type="application/json",
+    )
+    @tool_errors
+    async def schema_resource() -> str:
+        return (await get_cosmetic_read().schema()).model_dump_json()
+
+    @server.tool(
+        name="list_cosmetics",
+        description=(
+            "List cosmetics page by page without filters. limit is 1-100 (default 50), offset is 0 or more. "
+            "Returns total, rows {uuid, name, cells} keyed by column UUID and next_offset (null on the last page)."
+        ),
+        annotations=ToolAnnotations(title="List cosmetics", **READ_ONLY),
+    )
+    @tool_errors
+    async def list_cosmetics(limit: int = 50, offset: int = 0) -> CosmeticPage:
+        return await get_cosmetic_read().search(None, None, limit, offset)
+
+    @server.tool(
+        name="search_cosmetics",
+        description=SEARCH_DESCRIPTION,
+        annotations=ToolAnnotations(title="Search cosmetics", **READ_ONLY),
+    )
+    @tool_errors
+    async def search_cosmetics(
+        filter: FilterSpec | None = None, sort: list[SortRule] | None = None, limit: int = 50, offset: int = 0
+    ) -> CosmeticPage:
+        return await get_cosmetic_read().search(filter, sort, limit, offset)
+
+    @server.tool(
+        name="get_cosmetic",
+        description="Return one cosmetic by row UUID as {uuid, name, cells}. Fails for an unknown or foreign UUID.",
+        annotations=ToolAnnotations(title="Get cosmetic", **READ_ONLY),
+    )
+    @tool_errors
+    async def get_cosmetic(row: UUID) -> CosmeticRow:
+        return await get_cosmetic_read().row(row)

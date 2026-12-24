@@ -2,6 +2,12 @@
 
 ## Не выпущено
 
+- MCP читает таблицу косметики. Инструменты `get_table_schema`, `list_cosmetics`,
+  `search_cosmetics` и `get_cosmetic` (и ресурс `panlab://schema`) отдают колонки и строки
+  по UUID с фильтрацией, сортировкой и пагинацией, как `POST /api/cosmetics/query`.
+  Backend получил маршруты `/api/integrations/cosmetics/{schema,query,rows/{row}}`.
+  Миграции не нужны, после обновления выполните `make be` и `make mcp`.
+
 - Добавлена основа MCP. Пользователь может выпустить личный токен интеграции
   (`GET/POST/DELETE /api/auth/integration-token`), а новый сервис `mcp-service`
   принимает его в пути `/t/<токен>/mcp` или заголовком Bearer и отдаёт инструмент

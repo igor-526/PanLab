@@ -46,6 +46,25 @@ description: Smoke MCP-сервиса PanLab на пересобранных mak
 6. Backend: `GET $BE/api/integrations/me` с cookie без токена — 401, с `X-Integration-Token` без cookie — 200; `GET $BE/api/auth/integration-token` не содержит поля token; `DELETE` — 204, затем `exists=false`.
 7. БД и логи: в таблице `integration_tokens` только `token_hash` (64 hex), `docker logs` обоих контейнеров не содержат значения токена (`docker logs <контейнер> 2>&1 | grep -c "$TOKEN"` равно 0), в логе MCP путь виден как `/t/***/mcp`.
 
+## Чтение таблицы косметики
+
+Нужны не менее 60 средств, колонки каждого типа (текст, число, дата, boolean, справочник с несколькими вариантами,
+формула) и пустые значения. Создайте данные curl-циклом под cookie, например
+`for i in $(seq 1 65); do curl -s -b /tmp/mcp.jar -H 'Content-Type: application/json' -d "{"name":"Крем $i"}" $BE/api/cosmetics/rows; done`,
+колонки — через `POST /api/cosmetics/columns`, значения — `POST /api/cosmetics/rows/<row>/cells/<column>`.
+
+1. `CALL call get_table_schema` возвращает те же колонки, что `GET /api/cosmetics` (UUID, порядок, варианты, формулы).
+2. `CALL call list_cosmetics` даёт 50 строк, `total` и `next_offset=50`. Страницы с `offset` 0 и 50 не пересекаются.
+   `limit` 0, `limit` 101 и `offset` -1 завершаются кодом 1 с текстом backend.
+3. `CALL call search_cosmetics '<json>'` сравните с `POST $BE/api/cosmetics/query` (cookie) по `total` и порядку UUID строк.
+   Сценарии: по условию на каждый тип колонки, группы «and» и «or», сортировка по двум колонкам с пустыми в конце,
+   фильтр и сортировка по формуле, `regex`, справочник `in` и `not_in`.
+4. Чужой UUID колонки, неверное значение и недопустимое действие (например `regex` для числа) дают код 1 с понятным текстом.
+5. `CALL call get_cosmetic '{"row":"<uuid>"}'` возвращает строку, чужой или неизвестный UUID — код 1.
+6. Без токена и с неверным токеном инструменты отказывают, второй пользователь со своим токеном видит только свои данные.
+7. Ответьте через `mcp_call.py` на три вопроса: «сколько всего средств» (`total`), «найди средства по двум колонкам с сортировкой»,
+   «что в справочнике колонки X» (`options` схемы). Ответы сверьте с данными backend.
+
 После проверки оставьте оба контейнера запущенными и повторно проверьте `/health`.
 Токен и пароль не копируйте в brief, в нём фиксируйте только коды и результаты.
 

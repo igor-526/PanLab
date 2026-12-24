@@ -29,6 +29,21 @@ class CosmeticRepository:
                 rows[item.row_uuid].values[item.column_uuid] = item.value
         return list(rows.values())
 
+    async def one(self, workspace: UUID, row: UUID) -> Cosmetic | None:
+        query = select(cosmetics.c.uuid, cosmetics.c.name).where(
+            cosmetics.c.workspace_uuid == workspace, cosmetics.c.uuid == row
+        )
+        found = (await self._session.execute(query)).first()
+        if found is None:
+            return None
+        cosmetic = Cosmetic(id=found.uuid, name=found.name)
+        values = select(cosmetic_values.c.column_uuid, cosmetic_values.c.value).where(
+            cosmetic_values.c.workspace_uuid == workspace, cosmetic_values.c.row_uuid == row
+        )
+        for item in await self._session.execute(values):
+            cosmetic.values[item.column_uuid] = item.value
+        return cosmetic
+
     async def count(self, workspace: UUID) -> int:
         query = select(func.count()).select_from(cosmetics).where(cosmetics.c.workspace_uuid == workspace)
         return await self._session.scalar(query) or 0

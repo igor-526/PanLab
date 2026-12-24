@@ -17,6 +17,7 @@ from core.services import (
     AuthService,
     CosmeticCellService,
     CosmeticColumnService,
+    CosmeticIntegrationService,
     CosmeticService,
     CosmeticTableService,
     FolderService,
@@ -107,3 +108,9 @@ def get_integration_token(
     codec: Annotated[IntegrationTokenCodecProtocol, Depends(get_integration_token_codec)],
 ) -> IntegrationTokenService:
     return IntegrationTokenService(tokens, users, codec)
+
+
+def get_cosmetic_integration_service(
+    table: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+) -> CosmeticIntegrationService:
+    return CosmeticIntegrationService(table)

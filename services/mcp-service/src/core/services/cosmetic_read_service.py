@@ -1,0 +1,33 @@
+from uuid import UUID
+
+from core.protocols.repositories import CosmeticRepositoryProtocol
+from core.protocols.utils import TokenProtocol
+from core.schemas import CosmeticPage, CosmeticRow, FilterSpec, Pagination, SortRule, TableQuery, TableSchema
+
+
+class CosmeticReadService:
+    """Чтение таблицы косметики. Границы страницы проверяет backend, чтобы ошибка имела его текст."""
+
+    def __init__(self, cosmetics: CosmeticRepositoryProtocol, token: TokenProtocol) -> None:
+        self._cosmetics = cosmetics
+        self._token = token
+
+    async def schema(self) -> TableSchema:
+        return await self._cosmetics.schema(self._token.current())
+
+    async def search(
+        self, filter_spec: FilterSpec | None, sort: list[SortRule] | None, limit: int, offset: int
+    ) -> CosmeticPage:
+        query = TableQuery(
+            pagination=Pagination(limit=limit, offset=offset),
+            filter=filter_spec or FilterSpec(),
+            sort=sort or [],
+        )
+        result = await self._cosmetics.query(self._token.current(), query)
+        reached = offset + len(result.rows)
+        return CosmeticPage(
+            total=result.total, rows=result.rows, next_offset=reached if reached < result.total else None
+        )
+
+    async def row(self, row: UUID) -> CosmeticRow:
+        return await self._cosmetics.row(self._token.current(), row)

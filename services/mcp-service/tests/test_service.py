@@ -104,7 +104,7 @@ async def test_tool_by_both_routes(monkeypatch, path, headers) -> None:
         listed = await call(http, path, rpc("tools/list"), headers)
         assert listed.status_code == 200, listed.text
         tools = listed.json()["result"]["tools"]
-        assert [t["name"] for t in tools] == ["whoami"]
+        assert "whoami" in [t["name"] for t in tools]
         assert tools[0]["annotations"]["readOnlyHint"] is True
         assert tools[0]["description"].isascii()
         result = await call(http, path, tool_call(), headers)
@@ -158,7 +158,7 @@ async def test_path_masked_in_logs(monkeypatch, caplog) -> None:
 
 async def test_inprocess_client_lists_tools() -> None:
     async with Client(main.mcp) as client:
-        assert [t.name for t in (await client.list_tools()).tools] == ["whoami"]
+        assert "whoami" in [t.name for t in (await client.list_tools()).tools]
 
 
 def test_bearer_parser() -> None:

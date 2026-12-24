@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from core.entities import OPERATORS_BY_TYPE, CellValue, ColumnType, Cosmetic, CosmeticColumn
+from core.exceptions import ClientError
 from core.protocols.repositories import CosmeticColumnRepositoryProtocol, CosmeticRepositoryProtocol
 from core.schemas.api import (
     ColumnStyle,
@@ -72,9 +73,11 @@ class CosmeticTableService:
                 endpoints[column.key] = f"{path}/cells/{column.id}"
         return TableRow(uuid=row.id, values=values, endpoints=endpoints, formula_issues=issues)
 
-    async def table(self, workspace: UUID, query: TableQuery | None = None) -> CosmeticTable:
-        query = query or TableQuery()
-        page = query.pagination
+    async def _layout(
+        self, workspace: UUID
+    ) -> tuple[
+        list[CosmeticColumn], dict[UUID, tuple[str, ColumnType]], dict[UUID, CompiledFormula], list[TableColumn]
+    ]:
         items = await self._columns.all_for_read(workspace)
         sources = CosmeticColumnService.formula_sources(items)
         formulas = {}
@@ -97,6 +100,30 @@ class CosmeticTableService:
                     **item.model_dump(exclude={"id", "position", "formula_expression", "formula_revision"}),
                 )
             )
+        return items, sources, formulas, columns
+
+    async def columns(self, workspace: UUID) -> list[TableColumn]:
+        return (await self._layout(workspace))[3]
+
+    async def row(self, workspace: UUID, row: UUID) -> CosmeticTable:
+        """Одна строка в том же виде, что страница таблицы: колонки и единственная строка."""
+        items, sources, formulas, columns = await self._layout(workspace)
+        stored = await self._rows.one(workspace, row)
+        if stored is None:
+            raise ClientError("Средство не найдено")
+        return CosmeticTable(
+            columns=columns,
+            rows=[self._row(stored, items, formulas)],
+            total=1,
+            limit=1,
+            offset=0,
+            formula_context=CosmeticColumnService.formula_context(workspace, sources),
+        )
+
+    async def table(self, workspace: UUID, query: TableQuery | None = None) -> CosmeticTable:
+        query = query or TableQuery()
+        page = query.pagination
+        items, sources, formulas, columns = await self._layout(workspace)
         predicate = TableQueryService.predicate(query, columns)
         # Пустой список проверяет правила сортировки до чтения строк.
         TableQueryService.order(query, columns, list[TableRow](), lambda row: row.values)
