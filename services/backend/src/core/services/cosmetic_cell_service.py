@@ -14,6 +14,8 @@ class CosmeticCellService:
         current = await self._columns.get_for_update(workspace, column)
         if current is None:
             raise ClientError("Колонка не найдена")
+        if current.formula_expression is not None:
+            raise ClientError("Формульную ячейку нельзя изменить напрямую")
         if len(data) != 1 or current.key not in data:
             raise ClientError("Ключ колонки изменился. Обновите таблицу")
         if not current.editable:

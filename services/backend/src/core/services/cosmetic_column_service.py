@@ -1,13 +1,19 @@
+import json
 import re
+from hashlib import sha256
 from uuid import UUID, uuid7
 
-from core.entities import CellValue, CosmeticColumn, DictionaryOption
+from core.entities import CellValue, ColumnType, CosmeticColumn, DictionaryOption
 from core.exceptions import ClientError
 from core.protocols.repositories import CosmeticColumnRepositoryProtocol, CosmeticRepositoryProtocol
-from core.schemas.api import ColumnKey, ColumnSettings
+from core.schemas.api import ColumnKey, ColumnSettings, FormulaDraft
+
+from .formula_service import CompiledFormula, FormulaService
 
 
 class CosmeticColumnService:
+    NAME_ID = UUID(int=0)
+    NAME_TITLE = "Наименование"
     _translit = str.maketrans(
         dict(
             zip(
@@ -45,6 +51,45 @@ class CosmeticColumnService:
                 return item
         raise ClientError("Колонка не найдена")
 
+    @classmethod
+    def formula_sources(cls, columns: list[CosmeticColumn]) -> dict[UUID, tuple[str, ColumnType]]:
+        return {
+            cls.NAME_ID: (cls.NAME_TITLE, ColumnType.TEXT),
+            **{c.id: (c.title, c.type) for c in columns if c.formula_expression is None},
+        }
+
+    @staticmethod
+    def formula_context(workspace: UUID, sources: dict[UUID, tuple[str, ColumnType]]) -> str:
+        snapshot = json.dumps(
+            [str(workspace), [(str(key), *sources[key]) for key in sorted(sources)]], ensure_ascii=True
+        )
+        return sha256(snapshot.encode()).hexdigest()
+
+    @classmethod
+    def compile_draft(
+        cls,
+        workspace: UUID,
+        columns: list[CosmeticColumn],
+        draft: FormulaDraft,
+        result_type: ColumnType,
+        column: UUID | None = None,
+    ) -> CompiledFormula:
+        sources = cls.formula_sources(columns)
+        if draft.context != cls.formula_context(workspace, sources):
+            raise ClientError("Исходные колонки изменились. Обновите таблицу и проверьте ссылки в черновике")
+        if column is None:
+            if draft.revision is not None:
+                raise ClientError("Не указывайте ревизию при создании формулы")
+        else:
+            current = cls._find(columns, column)
+            if current.formula_revision is None:
+                raise ClientError("У этой колонки нет формулы")
+            if current.type != result_type:
+                raise ClientError("Тип результата нельзя изменить")
+            if draft.revision != current.formula_revision:
+                raise ClientError("Формула уже изменилась. Обновите настройки и сравните их с черновиком")
+        return FormulaService.compile(draft.expression, result_type, sources)
+
     async def preview(self, workspace: UUID, name: str, column: UUID | None) -> ColumnKey:
         title = CosmeticColumn.validate_title(name)
         columns = await self._columns.all(workspace)
@@ -69,12 +114,15 @@ class CosmeticColumnService:
         title = CosmeticColumn.validate_title(data.title)
         columns = await self._columns.all(workspace)
         position = columns[-1].position + 1 if columns else 0
+        compiled = self.compile_draft(workspace, columns, data.formula, data.type) if data.formula else None
         item = CosmeticColumn(
             title=title,
             key=self._key(title, columns),
             position=position,
             options=self._options(data),
-            **data.model_dump(exclude={"title", "options"}),
+            formula_expression=compiled.expression if compiled else None,
+            formula_revision=1 if compiled else None,
+            **data.model_dump(exclude={"title", "options", "formula"}),
         )
         await self._columns.create(workspace, item)
 
@@ -86,8 +134,11 @@ class CosmeticColumnService:
             raise ClientError("Колонка не найдена")
         if current.type != data.type:
             raise ClientError("Тип колонки нельзя изменить")
+        if (current.formula_expression is None) != (data.formula is None):
+            raise ClientError("Способ заполнения колонки нельзя изменить")
         title = CosmeticColumn.validate_title(data.title)
         columns = await self._columns.all(workspace)
+        compiled = self.compile_draft(workspace, columns, data.formula, data.type, column) if data.formula else None
         item = CosmeticColumn(
             id=current.id,
             title=title,
@@ -95,7 +146,9 @@ class CosmeticColumnService:
             position=current.position,
             pinned=current.pinned,
             options=self._options(data, current.options),
-            **data.model_dump(exclude={"title", "options"}),
+            formula_expression=compiled.expression if compiled else None,
+            formula_revision=current.formula_revision + 1 if current.formula_revision is not None else None,
+            **data.model_dump(exclude={"title", "options", "formula"}),
         )
         ordered = [str(option.uuid) for option in item.options or []]
         removed = {str(option.uuid) for option in current.options or []}.difference(ordered)
@@ -122,5 +175,19 @@ class CosmeticColumnService:
             raise ClientError("Колонка не найдена")
 
     async def delete(self, workspace: UUID, column: UUID) -> None:
+        columns = await self._columns.all(workspace)
+        current = self._find(columns, column)
+        if current.formula_expression is None:
+            sources = self.formula_sources(columns)
+            dependants = [
+                item.title
+                for item in columns
+                if item.formula_expression is not None
+                and column
+                in FormulaService.compile(item.formula_expression, item.type, sources, bound=True).references
+            ]
+            if dependants:
+                names = ", ".join(f"«{title}»" for title in dependants)
+                raise ClientError(f"Колонка используется в формулах {names}. Сначала измените или удалите эти формулы")
         if not await self._columns.delete(workspace, column):
             raise ClientError("Колонка не найдена")

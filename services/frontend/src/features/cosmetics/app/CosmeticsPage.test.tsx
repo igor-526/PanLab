@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { expect, it, vi } from 'vitest'
 import { server } from '@/test/setup'
+import { formulaLength } from '@/types/table'
 import { CosmeticsPage } from './CosmeticsPage'
 import { readTable } from '../services/cosmetics'
 const api = 'http://localhost/api/cosmetics'
@@ -22,10 +23,16 @@ const name = {
   configurable: false,
   filterable: false,
   sortable: false,
+  formula: null,
 }
 const uuid = crypto.randomUUID()
-const row = { uuid, values: { name: 'Крем' }, endpoints: { name: '/api/cosmetics/rows/' + uuid } }
-const data = { columns: [name], rows: [row] }
+const row = {
+  uuid,
+  values: { name: 'Крем' },
+  endpoints: { name: '/api/cosmetics/rows/' + uuid },
+  formula_issues: {},
+}
+const data = { columns: [name], rows: [row], formula_context: 'context' }
 const empty = () => new HttpResponse(null, { status: 204 })
 const error = () => HttpResponse.json({ detail: 'Ошибка операции' }, { status: 400 })
 function setup() {
@@ -49,7 +56,7 @@ it('повторяет загрузку и позволяет создать п�
   let added = false
   server.use(
     http.get(api, error, { once: true }),
-    http.get(api, () => HttpResponse.json(added ? data : { columns: [name], rows: [] })),
+    http.get(api, () => HttpResponse.json(added ? data : { ...data, rows: [] })),
     http.post(api + '/rows', async ({ request }) => {
       added = (await request.text()) === JSON.stringify({ name: 'Крем' })
       return empty()
@@ -106,6 +113,7 @@ const dictionary = {
 const dictionaryPath = '/rows/' + uuid + '/cells/' + dictionary.uuid
 function dictionaryData(value: unknown, column: object = dictionary) {
   return {
+    ...data,
     columns: [name, column],
     rows: [
       {
@@ -350,4 +358,214 @@ it('создаёт справочник и сохраняет идентифик
   await user.click(button('Сохранить'))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(postUpdate).toHaveBeenCalledTimes(1)
+})
+
+const formulaColumn = {
+  ...name,
+  uuid: crypto.randomUUID(),
+  key: 'cena_za_ml',
+  title: 'Цена за мл',
+  type: 'decimal',
+  editable: false,
+  movable: true,
+  pinned: false,
+  configurable: true,
+  formula: { expression: '6 / 2', revision: 1 },
+}
+const withFormula = {
+  ...data,
+  columns: [name, formulaColumn],
+  rows: [{ ...row, values: { ...row.values, cena_za_ml: 3 } }],
+}
+
+it('проверяет черновик формулы без сохранения и очищает устаревший предпросмотр', async () => {
+  const preview = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toEqual({
+      type: 'decimal',
+      expression: '3 / 2',
+      context: data.formula_context,
+    })
+    return HttpResponse.json({ rows: [] })
+  })
+  const post = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toMatchObject({
+      title: 'Цена за мл',
+      type: 'decimal',
+      editable: false,
+      formula: { expression: '6 / 2', context: data.formula_context },
+    })
+    return empty()
+  })
+  server.use(
+    http.get(api, () => HttpResponse.json({ ...data, rows: [] })),
+    http.get(api + '/columns/preview', () => HttpResponse.json({ key: 'cena_za_ml' })),
+    http.post(api + '/columns/formula-preview', preview),
+    http.post(api + '/columns', post),
+  )
+  const user = setup()
+  await user.click(await screen.findByRole('button', { name: 'Добавить колонку' }))
+  const dialog = within(screen.getByRole('dialog'))
+  expect(dialog.getByLabelText('Способ заполнения')).toHaveValue('manual')
+  await user.selectOptions(dialog.getByLabelText('Тип'), 'dictionary')
+  await user.selectOptions(dialog.getByLabelText('Способ заполнения'), 'formula')
+  expect(dialog.getByLabelText('Тип результата')).toHaveValue('text')
+  expect(dialog.queryByRole('option', { name: 'Справочник' })).not.toBeInTheDocument()
+  expect(dialog.getByRole('link', { name: /Справка/ })).toHaveAttribute('href', '/formulas.html')
+  await user.type(dialog.getByLabelText('Название'), formulaColumn.title)
+  await user.selectOptions(dialog.getByLabelText('Тип результата'), 'decimal')
+  const expression = dialog.getByRole('textbox', { name: 'Формула' })
+  await user.click(dialog.getByRole('button', { name: 'Проверить' }))
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Введите формулу')
+  await user.type(expression, '3 / 2')
+  await user.click(dialog.getByRole('button', { name: 'Проверить' }))
+  expect(await dialog.findByText(/Формула прошла проверку/)).toBeVisible()
+  expect(preview).toHaveBeenCalledTimes(1)
+  expect(post).not.toHaveBeenCalled()
+  await user.clear(expression)
+  await user.type(expression, '6 / 2')
+  expect(dialog.queryByText('Предпросмотр')).not.toBeInTheDocument()
+  await user.click(dialog.getByRole('button', { name: 'Создать' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('вставляет ссылку по UUID, когда экранированное имя превышает лимит формулы', async () => {
+  const source = {
+    ...name,
+    uuid: crypto.randomUUID(),
+    key: 'source',
+    title: '\\'.repeat(formulaLength / 2),
+    configurable: true,
+    movable: true,
+    pinned: false,
+  }
+  const reference = `col_id("${source.uuid}")`
+  const preview = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toEqual({
+      type: 'text',
+      expression: reference,
+      context: data.formula_context,
+    })
+    return HttpResponse.json({ rows: [] })
+  })
+  server.use(
+    http.get(api, () => HttpResponse.json({ ...data, columns: [name, source], rows: [] })),
+    http.post(api + '/columns/formula-preview', preview),
+  )
+  const user = setup()
+  await user.click(await screen.findByRole('button', { name: 'Добавить колонку' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.selectOptions(dialog.getByLabelText('Способ заполнения'), 'formula')
+  await user.click(dialog.getByText('Источники формулы'))
+  await user.selectOptions(dialog.getByRole('combobox', { name: 'Колонка' }), source.uuid)
+  expect(dialog.getByText(reference)).toBeVisible()
+  await user.click(dialog.getByRole('button', { name: 'Вставить ссылку' }))
+  expect(dialog.getByRole('textbox', { name: 'Формула' })).toHaveValue(reference)
+  await user.click(dialog.getByRole('button', { name: 'Проверить' }))
+  expect(await dialog.findByText(/Формула прошла проверку/)).toBeVisible()
+  expect(preview).toHaveBeenCalledTimes(1)
+})
+
+it('сохраняет черновик при конфликте и проверяет его после явного принятия новых данных', async () => {
+  const latest = { context: 'new-context', expression: '90 / 2', revision: 2 }
+  let updated = false
+  const preview = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toEqual({
+      column: formulaColumn.uuid,
+      type: 'decimal',
+      expression: '5 / 2',
+      context: latest.context,
+      revision: latest.revision,
+    })
+    return HttpResponse.json({ rows: [{ uuid, name: 'Крем', value: 2.5, issue: null }] })
+  })
+  const staleSave = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toMatchObject({
+      formula: { expression: '5 / 2', context: data.formula_context, revision: 1 },
+    })
+    updated = true
+    return HttpResponse.json(
+      { detail: 'Формула уже изменилась. Обновите таблицу' },
+      { status: 400 },
+    )
+  })
+  const save = vi.fn(async ({ request }: { request: Request }) => {
+    expect(await request.json()).toMatchObject({
+      formula: { expression: '5 / 2', context: latest.context, revision: latest.revision },
+    })
+    return empty()
+  })
+  const path = api + '/columns/' + formulaColumn.uuid
+  server.use(
+    http.get(api, () =>
+      HttpResponse.json(
+        updated
+          ? {
+              ...withFormula,
+              formula_context: latest.context,
+              columns: [
+                name,
+                {
+                  ...formulaColumn,
+                  formula: { expression: latest.expression, revision: latest.revision },
+                },
+              ],
+            }
+          : withFormula,
+      ),
+    ),
+    http.get(api + '/columns/preview', () => HttpResponse.json({ key: formulaColumn.key })),
+    http.post(api + '/columns/formula-preview', preview),
+    http.post(path, staleSave, { once: true }),
+    http.post(path, save),
+  )
+  const user = setup()
+  await user.click(await screen.findByRole('button', { name: 'Меню колонки Цена за мл' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Настройки' }))
+  const dialog = within(screen.getByRole('dialog'))
+  const button = (name: string) => dialog.getByRole('button', { name })
+  const expression = dialog.getByRole('textbox', { name: 'Формула' })
+  expect(expression).toHaveValue(formulaColumn.formula.expression)
+  expect(dialog.getByLabelText('Тип результата')).toBeDisabled()
+  await user.clear(expression)
+  await user.type(expression, '5 / 2')
+  await user.click(button('Сохранить'))
+  expect(await dialog.findByRole('alert')).toHaveTextContent('Формула уже изменилась')
+  await user.click(button('Обновить данные формулы'))
+  expect(await dialog.findByText(latest.expression)).toBeVisible()
+  expect(expression).toHaveValue('5 / 2')
+  expect(button('Проверить')).toBeDisabled()
+  expect(button('Сохранить')).toBeDisabled()
+  await user.click(button('Принять обновлённые данные'))
+  expect(button('Сохранить')).toBeDisabled()
+  await user.click(button('Проверить'))
+  expect(await dialog.findByText('2,5')).toBeVisible()
+  await user.click(button('Сохранить'))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(preview).toHaveBeenCalledTimes(1)
+  expect(save).toHaveBeenCalledTimes(1)
+})
+
+it('форматирует результат и отличает ошибку деления от пустого результата без редактирования', async () => {
+  const diagnosed = (kind: string, message: string) => ({
+    ...row,
+    uuid: crypto.randomUUID(),
+    values: { ...row.values, cena_za_ml: null },
+    endpoints: { name: '' },
+    formula_issues: { cena_za_ml: { kind, message } },
+  })
+  const rows = [
+    { ...withFormula.rows[0]!, values: { ...row.values, cena_za_ml: 2.5 } },
+    diagnosed('error', 'Деление на ноль'),
+    diagnosed('empty', 'Не указан объём'),
+  ].map((item) => ({ ...item, endpoints: { name: '/api/cosmetics/rows/' + item.uuid } }))
+  server.use(http.get(api, () => HttpResponse.json({ ...withFormula, rows })))
+  const user = setup()
+  expect(await screen.findByRole('img', { name: 'Формула' })).toHaveTextContent('ƒx')
+  const result = screen.getByRole('cell', { name: '2,5' })
+  expect(screen.getByRole('cell', { name: /Ошибка.*Деление на ноль/ })).toBeVisible()
+  expect(screen.getByRole('cell', { name: /Пусто.*Не указан объём/ })).toBeVisible()
+  expect(within(result).queryByRole('button')).not.toBeInTheDocument()
+  await user.click(result)
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 })

@@ -13,6 +13,8 @@ from core.schemas.api import (
     CosmeticName,
     CosmeticTable,
     ErrorResponse,
+    FormulaPreview,
+    FormulaPreviewRequest,
 )
 from core.services import CosmeticCellService, CosmeticColumnService, CosmeticService, CosmeticTableService
 from depends.auth import current_user, current_user_for_update
@@ -104,6 +106,15 @@ async def reorder_cosmetic_columns(
     service: Annotated[CosmeticColumnService, Depends(get_cosmetic_column_service)],
 ) -> None:
     await service.reorder(current[1], data.uuids)
+
+
+@router.post("/columns/formula-preview")
+async def preview_cosmetic_formula(
+    data: FormulaPreviewRequest,
+    current: Annotated[tuple[User, UUID], Depends(current_user_for_update)],
+    service: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+) -> FormulaPreview:
+    return await service.formula_preview(current[1], data)
 
 
 @router.post("/columns/{column}", status_code=204)

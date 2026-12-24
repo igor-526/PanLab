@@ -55,6 +55,23 @@ class CosmeticColumn(Entity):
     options: list[DictionaryOption] | None = Field(
         default=None, description="Варианты в заданном порядке, null вне справочника"
     )
+    formula_expression: str | None = Field(
+        default=None, description="Каноническое выражение со ссылками по UUID, null при ручном заполнении"
+    )
+    formula_revision: int | None = Field(
+        default=None, description="Положительная версия сохранённого правила, null при ручном заполнении"
+    )
+
+    @model_validator(mode="after")
+    def validate_formula(self) -> Self:
+        if self.formula_expression is None:
+            if self.formula_revision is not None:
+                raise ClientError("Ревизия доступна только для формульной колонки")
+        elif self.editable or self.type == ColumnType.DICTIONARY:
+            raise ClientError("Формула требует скалярного результата и ячеек только для чтения")
+        elif self.formula_revision is None or self.formula_revision < 1:
+            raise ClientError("Неверная ревизия формулы")
+        return self
 
     @model_validator(mode="after")
     def validate_dictionary(self) -> Self:

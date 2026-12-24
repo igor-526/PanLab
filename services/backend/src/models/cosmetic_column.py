@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, Boolean, Column, ForeignKey, Integer, String, Table, UniqueConstraint, Uuid
+from sqlalchemy import JSON, BigInteger, Boolean, Column, ForeignKey, Integer, String, Table, UniqueConstraint, Uuid
 
 from core.entities import ColumnType
 
@@ -20,6 +20,8 @@ cosmetic_columns = Table(
     Column("header", JSON, nullable=False),
     Column("cell", JSON, nullable=False),
     Column("fill", String(7)),
+    Column("formula_expression", String(32768)),
+    Column("formula_revision", BigInteger),
     UniqueConstraint("workspace_uuid", "uuid"),
     UniqueConstraint("workspace_uuid", "key"),
 )

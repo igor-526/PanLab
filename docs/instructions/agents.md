@@ -1,7 +1,8 @@
 # Агентный процесс и обнаружение инструкций
 
 Единый источник правил — `.agents/skills/`. Проектные skills:
-`project-pipeline`, `frontend`, `versioning`, `completion`, `smoke`. Их `SKILL.md` содержит
+`project-pipeline`, `frontend`, `versioning`, `completion`, `smoke`,
+[`formulas`](../../.agents/skills/formulas/SKILL.md). Их `SKILL.md` содержит
 YAML `name` / `description` и русскую инструкцию. Role-файлы `agents/*.md`
 и CLI адаптеры только выбирают роль/ссылаются на источник, не копируют правила.
 OpenSpec-generated `openspec-*` здесь же: используйте их как есть; не создавайте

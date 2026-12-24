@@ -3,7 +3,8 @@ import { Check, X } from 'lucide-react'
 import { Popover, Tooltip } from 'radix-ui'
 import { useForm } from 'react-hook-form'
 import { formatDateTime, toLocal, toUTC } from '@/lib/dateTime'
-import type { Column, Dictionary, Value, FieldType } from '@/types/table'
+import { formatCellValue } from '@/lib/cellValue'
+import type { Column, Dictionary, FormulaIssue, Value, FieldType } from '@/types/table'
 import { Button } from '@/ui/primitives/Button'
 import { Input } from '@/ui/primitives/Input'
 import { DictionaryEditor } from './DictionaryEditor'
@@ -68,6 +69,7 @@ function parse(type: FieldType, raw: string) {
 interface Props {
   column: Column
   value: Value
+  issue?: FormulaIssue
   onSave?: (value: Value) => Promise<void>
   refresh: () => void
 }
@@ -283,6 +285,30 @@ function DictionaryCell({ column, value, onSave, refresh }: Props & { column: Di
 }
 
 export function Cell(props: Props) {
+  const { column, issue, value } = props
+  if (column.formula)
+    return (
+      <Hint hint={column.cell.hint}>
+        <div
+          className="min-w-0 flex-1 px-3 py-2 wrap-anywhere"
+          style={styleFor(column.cell)}
+          tabIndex={column.cell.hint ? 0 : undefined}
+        >
+          {issue ? (
+            <span className="inline-block rounded-md bg-card px-1 text-sm">
+              <strong
+                className={issue.kind === 'error' ? 'text-destructive' : 'text-muted-foreground'}
+              >
+                {issue.kind === 'error' ? 'Ошибка' : 'Пусто'}
+              </strong>{' '}
+              <span className="text-foreground">{issue.message}</span>
+            </span>
+          ) : (
+            formatCellValue(column.type, value)
+          )}
+        </div>
+      </Hint>
+    )
   return props.column.type === 'dictionary' ? (
     <DictionaryCell {...props} column={props.column} />
   ) : (

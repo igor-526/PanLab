@@ -1,7 +1,14 @@
 import { z } from 'zod'
 import { request } from '@/api/client'
 import { apiRoot } from '@/config/api'
-import { table, slug, type Settings, type Value } from '@/types/table'
+import {
+  table,
+  slug,
+  formulaIssue,
+  type formulaType,
+  type Settings,
+  type Value,
+} from '@/types/table'
 
 const path = '/cosmetics'
 const types = {
@@ -13,45 +20,67 @@ const types = {
   datetime: z.iso.datetime(),
   time: z.iso.time({ precision: -1 }),
 }
-const cosmetics = table.refine(({ columns, rows }) => {
-  const first = columns[0]
-  if (
-    first?.uuid !== '00000000-0000-0000-0000-000000000000' ||
-    first.key !== 'name' ||
-    first.type !== 'text' ||
-    !first.pinned ||
-    first.configurable ||
-    first.movable ||
-    !first.editable
-  )
-    return false
-  if (
-    new Set(columns.map((c) => c.key)).size !== columns.length ||
-    new Set(columns.map((c) => c.uuid)).size !== columns.length
-  )
-    return false
-  return columns.every((c) => {
-    const positions = new Map(c.options?.map(({ uuid }, index) => [uuid, index]))
-    return rows.every((row) => {
-      const value = row.values[c.key]
-      const url = apiRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
-      if (c.editable ? row.endpoints[c.key] !== url : Object.hasOwn(row.endpoints, c.key))
-        return false
-      if (value === null) return c !== first
-      if (c.type !== 'dictionary') return types[c.type].safeParse(value).success
-      if (!Array.isArray(value) || (!c.multiple && value.length > 1)) return false
-      let previous = -1
-      for (const id of value) {
-        const position = positions.get(id)
-        if (position === undefined || position <= previous) return false
-        previous = position
-      }
-      return true
+const cosmetics = table
+  .extend({ formula_context: z.string().min(1) })
+  .refine(({ columns, rows }) => {
+    const first = columns[0]
+    if (
+      first?.uuid !== '00000000-0000-0000-0000-000000000000' ||
+      first.key !== 'name' ||
+      first.type !== 'text' ||
+      !first.pinned ||
+      first.configurable ||
+      first.movable ||
+      !first.editable ||
+      first.formula
+    )
+      return false
+    if (
+      new Set(columns.map((c) => c.key)).size !== columns.length ||
+      new Set(columns.map((c) => c.uuid)).size !== columns.length
+    )
+      return false
+    const formulaKeys = new Set(columns.filter((c) => c.formula).map((c) => c.key))
+    if (rows.some((row) => Object.keys(row.formula_issues).some((key) => !formulaKeys.has(key))))
+      return false
+    return columns.every((c) => {
+      if (c.formula && c.editable) return false
+      const positions = new Map(c.options?.map(({ uuid }, index) => [uuid, index]))
+      return rows.every((row) => {
+        const value = row.values[c.key]
+        const url = apiRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
+        if (c.editable ? row.endpoints[c.key] !== url : Object.hasOwn(row.endpoints, c.key))
+          return false
+        if (row.formula_issues[c.key] && value !== null) return false
+        if (value === null) return c !== first
+        if (c.type !== 'dictionary') return types[c.type].safeParse(value).success
+        if (!Array.isArray(value) || (!c.multiple && value.length > 1)) return false
+        let previous = -1
+        for (const id of value) {
+          const position = positions.get(id)
+          if (position === undefined || position <= previous) return false
+          previous = position
+        }
+        return true
+      })
     })
   })
-})
+export type CosmeticsTable = z.infer<typeof cosmetics>
 export function readTable() {
   return request(path, cosmetics)
+}
+type FormulaWrite = { expression: string; context: string; revision?: number }
+export type FormulaInput = FormulaWrite & { type: z.infer<typeof formulaType>; column?: string }
+export function previewFormula(input: FormulaInput) {
+  const row = z
+    .object({
+      uuid: z.uuid(),
+      name: z.string(),
+      value: types[input.type].nullable(),
+      issue: formulaIssue.nullable(),
+    })
+    .refine(({ value, issue }) => issue === null || value === null)
+  return request(path + '/columns/formula-preview', z.object({ rows: z.array(row).max(5) }), input)
 }
 export function preview(name: string, uuid?: string) {
   const query = new URLSearchParams({ name })
@@ -60,7 +89,7 @@ export function preview(name: string, uuid?: string) {
 }
 export type Command =
   | { action: 'add'; name: string }
-  | { action: 'column'; settings: Settings; uuid?: string }
+  | { action: 'column'; settings: Settings & { formula?: FormulaWrite }; uuid?: string }
   | { action: 'delete'; target: 'rows' | 'columns'; uuid: string }
   | { action: 'order'; uuids: string[] }
   | { action: 'pin'; uuid: string; pinned: boolean }

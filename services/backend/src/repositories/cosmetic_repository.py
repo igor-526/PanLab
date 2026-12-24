@@ -11,14 +11,20 @@ class CosmeticRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def all(self, workspace: UUID) -> list[Cosmetic]:
+    async def all(self, workspace: UUID, *, limit: int | None = None) -> list[Cosmetic]:
         query = (
             select(cosmetics.c.uuid, cosmetics.c.name)
             .where(cosmetics.c.workspace_uuid == workspace)
             .order_by(cosmetics.c.uuid)
         )
-        rows = {row.uuid: Cosmetic(id=row.uuid, name=row.name) for row in await self._session.execute(query)}
+        rows = {
+            row.uuid: Cosmetic(id=row.uuid, name=row.name) for row in await self._session.execute(query.limit(limit))
+        }
+        if not rows:
+            return []
         values = select(cosmetic_values).where(cosmetic_values.c.workspace_uuid == workspace)
+        if limit is not None:
+            values = values.where(cosmetic_values.c.row_uuid.in_(rows))
         for item in await self._session.execute(values):
             if item.row_uuid in rows:
                 rows[item.row_uuid].values[item.column_uuid] = item.value

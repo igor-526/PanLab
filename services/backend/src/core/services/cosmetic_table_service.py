@@ -2,7 +2,20 @@ from uuid import UUID
 
 from core.entities import CellValue, ColumnType, Cosmetic, CosmeticColumn
 from core.protocols.repositories import CosmeticColumnRepositoryProtocol, CosmeticRepositoryProtocol
-from core.schemas.api import ColumnStyle, CosmeticTable, TableColumn, TableRow
+from core.schemas.api import (
+    ColumnStyle,
+    CosmeticTable,
+    FormulaIssue,
+    FormulaOutput,
+    FormulaPreview,
+    FormulaPreviewRequest,
+    FormulaPreviewRow,
+    TableColumn,
+    TableRow,
+)
+
+from .cosmetic_column_service import CosmeticColumnService
+from .formula_service import CompiledFormula, FormulaService
 
 
 class CosmeticTableService:
@@ -14,8 +27,8 @@ class CosmeticTableService:
     def _name() -> TableColumn:
         style = ColumnStyle(hint="", align="left", bold=False, italic=False, underline=False)
         return TableColumn(
-            uuid=UUID(int=0),
-            title="Наименование",
+            uuid=CosmeticColumnService.NAME_ID,
+            title=CosmeticColumnService.NAME_TITLE,
             type=ColumnType.TEXT,
             key="name",
             header=style,
@@ -28,22 +41,62 @@ class CosmeticTableService:
         )
 
     @staticmethod
-    def _row(row: Cosmetic, columns: list[CosmeticColumn]) -> TableRow:
+    def _evaluate(row: Cosmetic, formula: CompiledFormula) -> tuple[CellValue, FormulaIssue | None]:
+        values = {
+            key: row.name if key == CosmeticColumnService.NAME_ID else row.values.get(key)
+            for key in formula.references
+        }
+        value, issue = formula.evaluate(values)
+        return value, FormulaIssue(kind=issue[0], message=issue[1]) if issue else None
+
+    @classmethod
+    def _row(cls, row: Cosmetic, columns: list[CosmeticColumn], formulas: dict[UUID, CompiledFormula]) -> TableRow:
         path = f"/api/cosmetics/rows/{row.id}"
         values: dict[str, CellValue] = {"name": row.name}
         endpoints = {"name": path}
+        issues = {}
         for column in columns:
+            if formula := formulas.get(column.id):
+                values[column.key], issue = cls._evaluate(row, formula)
+                if issue is not None:
+                    issues[column.key] = issue
+                continue
             value = row.values.get(column.id)
             values[column.key] = column.validate_value(value) if column.type == ColumnType.DICTIONARY else value
             if column.editable:
                 endpoints[column.key] = f"{path}/cells/{column.id}"
-        return TableRow(uuid=row.id, values=values, endpoints=endpoints)
+        return TableRow(uuid=row.id, values=values, endpoints=endpoints, formula_issues=issues)
 
     async def table(self, workspace: UUID) -> CosmeticTable:
         items = await self._columns.all_for_read(workspace)
-        columns = [
-            TableColumn(uuid=item.id, movable=True, configurable=True, **item.model_dump(exclude={"id", "position"}))
-            for item in items
-        ]
-        rows = [self._row(row, items) for row in await self._rows.all(workspace)]
-        return CosmeticTable(columns=[self._name(), *columns], rows=rows)
+        sources = CosmeticColumnService.formula_sources(items)
+        formulas = {}
+        columns = [self._name()]
+        for item in items:
+            output = None
+            if item.formula_expression is not None and item.formula_revision is not None:
+                formula = FormulaService.compile(item.formula_expression, item.type, sources, bound=True)
+                formulas[item.id] = formula
+                output = FormulaOutput(expression=formula.render(sources), revision=item.formula_revision)
+            columns.append(
+                TableColumn(
+                    uuid=item.id,
+                    movable=True,
+                    configurable=True,
+                    formula=output,
+                    **item.model_dump(exclude={"id", "position", "formula_expression", "formula_revision"}),
+                )
+            )
+        rows = [self._row(row, items, formulas) for row in await self._rows.all(workspace)]
+        return CosmeticTable(
+            columns=columns, rows=rows, formula_context=CosmeticColumnService.formula_context(workspace, sources)
+        )
+
+    async def formula_preview(self, workspace: UUID, draft: FormulaPreviewRequest) -> FormulaPreview:
+        columns = await self._columns.all(workspace)
+        formula = CosmeticColumnService.compile_draft(workspace, columns, draft, draft.type, draft.column)
+        rows = []
+        for row in await self._rows.all(workspace, limit=5):
+            value, issue = self._evaluate(row, formula)
+            rows.append(FormulaPreviewRow(uuid=row.id, name=row.name, value=value, issue=issue))
+        return FormulaPreview(rows=rows)

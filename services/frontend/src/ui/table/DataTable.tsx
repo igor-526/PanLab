@@ -160,6 +160,15 @@ export function DataTable({
                         size={14}
                       />
                     )}
+                    {c.formula && (
+                      <span
+                        role="img"
+                        aria-label="Формула"
+                        className="shrink-0 text-sm text-muted-foreground"
+                      >
+                        ƒx
+                      </span>
+                    )}
                     <Hint hint={c.header.hint}>
                       <span
                         style={styleFor(c.header)}
@@ -210,6 +219,7 @@ export function DataTable({
                       <Cell
                         column={c}
                         value={row.values[c.key]!}
+                        issue={row.formula_issues[c.key]}
                         refresh={refresh}
                         onSave={
                           c.editable && row.endpoints[c.key]

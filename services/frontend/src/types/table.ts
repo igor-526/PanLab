@@ -12,6 +12,8 @@ export const fieldType = z.enum([
   'dictionary',
 ])
 export type FieldType = z.infer<typeof fieldType>
+export const formulaType = fieldType.exclude(['dictionary'])
+export const formulaLength = 32_768
 const appearance = z.object({
   hint: z.string(),
   align: z.enum(['left', 'center', 'right']),
@@ -64,9 +66,19 @@ const baseColumn = settings.extend({
   configurable: z.boolean(),
   filterable: z.boolean(),
   sortable: z.boolean(),
+  formula: z
+    .object({
+      expression: z
+        .string()
+        .min(1)
+        .refine((value) => Array.from(value).length <= formulaLength),
+      revision: z.int().positive(),
+    })
+    .nullable(),
 })
 const dictionary = baseColumn.extend({
   type: z.literal('dictionary'),
+  formula: z.null(),
   multiple: z.boolean(),
   options: z.array(option).refine((items) => {
     const ids = new Set(items.map((item) => item.uuid))
@@ -78,7 +90,7 @@ export type Dictionary = z.infer<typeof dictionary>
 const column = z.discriminatedUnion('type', [
   dictionary,
   baseColumn.extend({
-    type: fieldType.exclude(['dictionary']),
+    type: formulaType,
     multiple: z.null().optional(),
     options: z.null().optional(),
   }),
@@ -86,10 +98,16 @@ const column = z.discriminatedUnion('type', [
 export type Column = z.infer<typeof column>
 const value = z.union([z.string(), z.number(), z.boolean(), z.array(z.uuid()).min(1), z.null()])
 export type Value = z.infer<typeof value>
+export const formulaIssue = z.object({
+  kind: z.enum(['empty', 'error']),
+  message: z.string().min(1),
+})
+export type FormulaIssue = z.infer<typeof formulaIssue>
 const row = z.object({
   uuid: z.uuid(),
   values: z.record(slug, value),
   endpoints: z.record(slug, z.string()),
+  formula_issues: z.record(slug, formulaIssue),
 })
 export type Row = z.infer<typeof row>
 export const table = z.object({ columns: z.array(column).min(1), rows: z.array(row) })

@@ -1,11 +1,12 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
 
-from core.entities import CellValue
+from core.entities import CellValue, ColumnType
 from core.schemas.baseschema import BaseSchema
 
-from .cosmetic_column import ColumnAppearance, DictionaryOptionOutput
+from .cosmetic_column import ColumnAppearance, DictionaryOptionOutput, FormulaDraft, FormulaOutput
 
 
 class TableColumn(ColumnAppearance):
@@ -21,6 +22,16 @@ class TableColumn(ColumnAppearance):
     options: list[DictionaryOptionOutput] | None = Field(
         default=None, description="Варианты в порядке настроек, null вне справочника"
     )
+    formula: FormulaOutput | None = Field(default=None, description="Действующее правило, null для ручной колонки")
+
+
+class FormulaIssue(BaseSchema):
+    """Пояснение к пустому результату или ошибка вычисления в одной ячейке."""
+
+    kind: Literal["empty", "error"] = Field(
+        default=..., description="Пустой результат с пояснением (empty) или ошибка вычисления (error)"
+    )
+    message: str = Field(default=..., description="Причина для показа пользователю")
 
 
 class TableRow(BaseSchema):
@@ -32,6 +43,9 @@ class TableRow(BaseSchema):
         description="Значения по ключам колонок, UUID в справочниках, время в UTC, null если не задано",
     )
     endpoints: dict[str, str] = Field(default=..., description="Адреса POST для редактируемых ячеек по ключам колонок")
+    formula_issues: dict[str, FormulaIssue] = Field(
+        default_factory=dict, description="Пояснения только к формульным ячейкам по текущим ключам"
+    )
 
 
 class CosmeticTable(BaseSchema):
@@ -39,3 +53,26 @@ class CosmeticTable(BaseSchema):
 
     columns: list[TableColumn] = Field(default=..., description="Колонки в порядке отображения")
     rows: list[TableRow] = Field(default=..., description="Строки личного пространства")
+    formula_context: str = Field(default=..., description="Непрозрачный отпечаток доступных источников формул")
+
+
+class FormulaPreviewRequest(FormulaDraft):
+    """Правило на проверку до создания или изменения колонки."""
+
+    type: ColumnType = Field(default=..., description="Скалярный тип результата, при правке совпадает с сохранённым")
+    column: UUID | None = Field(default=None, description="UUID формульной колонки, null при создании")
+
+
+class FormulaPreviewRow(BaseSchema):
+    """Результат черновика по данным одного средства."""
+
+    uuid: UUID = Field(default=..., description="Идентификатор строки, использованной для расчёта")
+    name: str = Field(default=..., description="Наименование средства")
+    value: CellValue = Field(default=..., description="Результат с типом колонки либо null при пустоте или ошибке")
+    issue: FormulaIssue | None = Field(default=..., description="Причина пустоты или ошибки, null без пояснения")
+
+
+class FormulaPreview(BaseSchema):
+    """До пяти примеров расчёта в порядке строк таблицы."""
+
+    rows: list[FormulaPreviewRow] = Field(default=..., description="Первые строки или пустой список без данных")

@@ -3,9 +3,18 @@ import { useFieldArray, useForm, useWatch } from 'react-hook-form'
 import { ArrowDown, ArrowUp, Bold, Italic, Plus, Trash2, Underline } from 'lucide-react'
 import { Button } from '@/ui/primitives/Button'
 import { Input } from '@/ui/primitives/Input'
-import { type Column, type Settings, settings, fieldType, validateOptions } from '@/types/table'
-import type { Command } from '../services/cosmetics'
+import {
+  type Column,
+  type Settings,
+  settings,
+  fieldType,
+  formulaLength,
+  validateOptions,
+} from '@/types/table'
+import type { Command, CosmeticsTable } from '../services/cosmetics'
 import { usePreview } from '../hooks/useCosmetics'
+import { useFormulaDraft } from '../hooks/useFormulaDraft'
+import { FormulaEditor, typeLabels } from './FormulaEditor'
 
 export type Operation =
   | { kind: 'row' }
@@ -28,16 +37,7 @@ const defaults: Settings = {
   options: [],
   title: '',
 }
-const labels = {
-  integer: 'Целое число',
-  decimal: 'Дробное число',
-  date: 'Дата',
-  time: 'Время',
-  datetime: 'Дата и время',
-  boolean: 'Логическое',
-  text: 'Текст',
-  dictionary: 'Справочник',
-}
+type Fields = Settings & { mode: 'manual' | 'formula'; expression: string }
 const select =
   'h-11 w-full rounded-[10px] border border-input bg-card px-3 text-base disabled:opacity-75 sm:h-10 sm:text-sm'
 function title(op: Operation) {
@@ -50,30 +50,37 @@ interface Props {
   busy: boolean
   close: () => void
   submit: (cmd: Command) => void
+  table: CosmeticsTable
+  refresh: () => Promise<CosmeticsTable>
   error?: string
 }
-export function SheetDialog({ op, busy, close, submit, error }: Props) {
+export function SheetDialog({ op, busy, close, submit, table, refresh, error }: Props) {
   const column = op.kind === 'column' ? op.column : undefined
   const {
     register,
     control,
     handleSubmit,
     setValue,
+    setFocus,
     setError,
     clearErrors,
+    trigger,
     formState: { errors },
-  } = useForm<Settings>({
-    defaultValues: column
-      ? {
-          ...defaults,
-          ...settings.parse(column),
-          options: column.options ?? [],
-          multiple: column.multiple ?? false,
-        }
-      : defaults,
+  } = useForm<Fields>({
+    defaultValues: {
+      ...defaults,
+      ...(column && settings.parse(column)),
+      options: column?.options ?? [],
+      multiple: column?.multiple ?? false,
+      mode: column?.formula ? 'formula' : 'manual',
+      expression: column?.formula?.expression ?? '',
+    },
   })
   const { fields, append, move, remove } = useFieldArray({ control, name: 'options' })
-  const type = useWatch({ control, name: 'type' })
+  const selectedType = useWatch({ control, name: 'type' })
+  const type = column?.type ?? selectedType
+  const mode = useWatch({ control, name: 'mode' })
+  const expression = useWatch({ control, name: 'expression' })
   const options = useWatch({ control, name: 'options' })
   const multiple = useWatch({ control, name: 'multiple' })
   const removed = column?.options?.some(({ uuid }) => !options?.some((item) => item.uuid === uuid))
@@ -82,7 +89,12 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
   const fill = useWatch({ control, name: 'fill' })
   const preview = usePreview(op.kind === 'column' ? name.trim() : '', column?.uuid)
   const showSettings = op.kind === 'column' && !op.rename
+  const formula = op.kind === 'column' && (column ? !!column.formula : mode === 'formula')
+  const draft = useFormulaDraft(table, column, type, expression, refresh)
+  const formulaBlocked =
+    formula && (!!draft.candidate || draft.pending || draft.refreshing || draft.review)
   const confirm = handleSubmit((data) => {
+    if (formulaBlocked || (formula && !draft.input)) return
     if (op.kind === 'delete') submit({ action: 'delete', uuid: op.uuid, target: op.target })
     else if (op.kind === 'row') submit({ action: 'add', name: data.title.trim() })
     else {
@@ -100,12 +112,23 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
       }
       submit({
         action: 'column',
-        settings: settings.parse({
-          ...data,
-          type,
-          multiple: type === 'dictionary' ? !!data.multiple : null,
-          options: type === 'dictionary' ? options : null,
-        }),
+        settings: {
+          ...settings.parse({
+            ...data,
+            type,
+            editable: formula ? false : data.editable,
+            multiple: type === 'dictionary' ? !!data.multiple : null,
+            options: type === 'dictionary' ? options : null,
+          }),
+          ...(formula &&
+            draft.input && {
+              formula: {
+                expression: data.expression,
+                context: draft.input.context,
+                revision: draft.input.revision,
+              },
+            }),
+        },
         uuid: column?.uuid,
       })
     }
@@ -122,7 +145,7 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
         <Dialog.Content
           className={
             'fixed top-1/2 left-1/2 z-30 max-h-[90dvh] w-[94vw] -translate-1/2 overflow-y-auto rounded-2xl border bg-card p-5 shadow-xl sm:p-6 ' +
-            (showSettings ? 'max-w-2xl' : 'max-w-sm')
+            (showSettings || formula ? 'max-w-2xl' : 'max-w-sm')
           }
         >
           <Dialog.Title>{title(op)}</Dialog.Title>
@@ -161,18 +184,72 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
                   )}
                 </div>
                 {showSettings && (
-                  <label>
-                    Тип
-                    <select className={select} {...register('type')} disabled={!!column}>
-                      {fieldType.options.map((type) => (
-                        <option key={type} value={type}>
-                          {labels[type]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <>
+                    <label>
+                      {formula ? 'Тип результата' : 'Тип'}
+                      <select
+                        className={select}
+                        {...register('type', { onChange: draft.resetPreview })}
+                        disabled={!!column}
+                      >
+                        {fieldType.options
+                          .filter((type) => !formula || type !== 'dictionary')
+                          .map((type) => (
+                            <option key={type} value={type}>
+                              {typeLabels[type]}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    <label>
+                      Способ заполнения
+                      <select
+                        className={select}
+                        {...register('mode', {
+                          onChange: (e) => {
+                            if (e.target.value === 'formula' && type === 'dictionary')
+                              setValue('type', 'text')
+                            draft.resetPreview()
+                          },
+                        })}
+                        disabled={!!column}
+                      >
+                        <option value="manual">Вручную</option>
+                        <option value="formula">Формула</option>
+                      </select>
+                    </label>
+                  </>
                 )}
               </div>
+            )}
+            {formula && (
+              <FormulaEditor
+                field={register('expression', {
+                  validate: (value) => {
+                    if (!formula) return true
+                    if (!value.trim()) return 'Введите формулу'
+                    return (
+                      Array.from(value).length <= formulaLength ||
+                      'Формула не может превышать 32 768 символов'
+                    )
+                  },
+                  onChange: draft.resetPreview,
+                })}
+                issue={errors.expression?.message}
+                draft={draft}
+                check={() =>
+                  void trigger('expression').then((valid) => {
+                    if (valid) draft.check()
+                  })
+                }
+                insert={(reference) => {
+                  const next = expression ? expression + ' ' + reference : reference
+                  setValue('expression', next, { shouldValidate: true })
+                  setFocus('expression')
+                  draft.resetPreview()
+                }}
+                busy={busy}
+              />
             )}
             {showSettings && type === 'dictionary' && (
               <fieldset className="grid min-w-0 gap-3 rounded-xl border p-3">
@@ -324,14 +401,20 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
                   ))}
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2">
-                    <input
-                      className="size-5 accent-primary"
-                      type="checkbox"
-                      {...register('editable')}
-                    />
-                    Разрешить редактирование
-                  </label>
+                  {formula ? (
+                    <p className="text-sm text-muted-foreground">
+                      Расчётные ячейки доступны только для чтения.
+                    </p>
+                  ) : (
+                    <label className="flex items-center gap-2">
+                      <input
+                        className="size-5 accent-primary"
+                        type="checkbox"
+                        {...register('editable')}
+                      />
+                      Разрешить редактирование
+                    </label>
+                  )}
                   <div className="flex items-center gap-2">
                     <label className="flex items-center gap-2">
                       Заливка
@@ -363,7 +446,10 @@ export function SheetDialog({ op, busy, close, submit, error }: Props) {
               <Button type="button" variant="ghost" disabled={busy} onClick={close}>
                 Отмена
               </Button>
-              <Button variant={op.kind === 'delete' ? 'danger' : 'primary'} disabled={busy}>
+              <Button
+                variant={op.kind === 'delete' ? 'danger' : 'primary'}
+                disabled={busy || formulaBlocked}
+              >
                 {busy
                   ? 'Сохранение…'
                   : op.kind === 'delete'

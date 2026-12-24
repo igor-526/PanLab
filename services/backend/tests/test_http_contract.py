@@ -22,6 +22,7 @@ def test_documented_responses() -> None:
         "/api/cosmetics/rows/{row}/cells/{column}",
         "/api/cosmetics/columns",
         "/api/cosmetics/columns/preview",
+        "/api/cosmetics/columns/formula-preview",
         "/api/cosmetics/columns/order",
         "/api/cosmetics/columns/{column}",
         "/api/cosmetics/columns/{column}/pin",
@@ -49,7 +50,9 @@ def test_documented_responses() -> None:
         for method, operation in methods.items():
             responses = operation["responses"]
             empty = path.endswith(("/refresh", "/logout", "/change-password", "/rename", "/delete", "/move"))
-            empty = empty or (path.startswith("/api/cosmetics") and method != "get")
+            empty = empty or (
+                path.startswith("/api/cosmetics") and method != "get" and not path.endswith("formula-preview")
+            )
             success = "204" if empty or (method == "post" and path.endswith("/{article_id}")) else "200"
             expected = {success, "400"}
             if path.startswith(("/api/knowledge/", "/api/cosmetics")) or path.endswith(

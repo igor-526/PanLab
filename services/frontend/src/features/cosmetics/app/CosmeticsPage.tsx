@@ -133,9 +133,14 @@ export function CosmeticsPage() {
           )}
         </>
       )}
-      {operation && (
+      {operation && data && (
         <SheetDialog
           op={operation}
+          table={data}
+          refresh={async () => {
+            const result = await query.refetch({ throwOnError: true })
+            return result.data!
+          }}
           busy={change.isPending}
           error={change.error?.message}
           submit={submit}

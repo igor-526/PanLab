@@ -1,6 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSessionActions } from '@/features/auth'
-import { execute, preview, readTable, type Command } from '../services/cosmetics'
+import {
+  execute,
+  preview,
+  previewFormula,
+  readTable,
+  type Command,
+  type FormulaInput,
+} from '../services/cosmetics'
 
 const queryKey = ['cosmetics']
 export function useCosmetics() {
@@ -29,4 +36,9 @@ export function usePreview(name: string, uuid?: string) {
     gcTime: 0,
     queryFn: () => run(() => preview(name, uuid)),
   })
+}
+
+export function useFormulaPreview() {
+  const { run } = useSessionActions()
+  return useMutation({ mutationFn: (input: FormulaInput) => run(() => previewFormula(input)) })
 }

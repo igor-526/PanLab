@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field, StrictBool
+from pydantic import ConfigDict, Field, StrictBool, StrictInt
 
 from core.entities import ColumnType
 from core.schemas.baseschema import BaseSchema
@@ -46,12 +46,31 @@ class DictionaryOptionOutput(BaseSchema):
     uuid: UUID = Field(default=..., description="Постоянный идентификатор варианта")
 
 
+class FormulaDraft(BaseSchema):
+    """Черновик с метаданными открытого редактора."""
+
+    model_config = ConfigDict(extra="forbid")
+    expression: str = Field(default=..., description="Текст выражения на языке формул PanLab")
+    context: str = Field(default=..., description="Непрозрачный отпечаток источников из ответа таблицы")
+    revision: StrictInt | None = Field(
+        default=None, description="Ожидаемая ревизия сохранённого правила, null при создании"
+    )
+
+
+class FormulaOutput(BaseSchema):
+    """Правило для просмотра и редактирования вместе с его версией."""
+
+    expression: str = Field(default=..., description="Текст выражения с актуальными названиями или UUID источников")
+    revision: int = Field(default=..., description="Текущая положительная ревизия, начиная с 1")
+
+
 class ColumnSettings(ColumnAppearance):
     """Настройки пользовательского атрибута при создании и изменении."""
 
     options: list[DictionaryOptionInput] | None = Field(
         default=None, description="Полный список вариантов в новом порядке, null вне справочника"
     )
+    formula: FormulaDraft | None = Field(default=None, description="Правило и версия черновика, null при ручном вводе")
 
 
 class ColumnOrder(BaseSchema):
