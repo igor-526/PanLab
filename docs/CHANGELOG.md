@@ -2,6 +2,11 @@
 
 ## Не выпущено
 
+- Frontend получил раздел «Интеграции» (`/integrations`, ссылка из профиля). Пользователь создаёт, перевыпускает и
+  отзывает токен MCP, видит полную ссылку и токен один раз с кнопками копирования, а также инструкции для ChatGPT,
+  Gemini, Claude, Cursor и общего JSON. Адрес MCP задаёт переменная сборки `VITE_MCP_BASE_URL` (пусто, `auto` или URL).
+  Backend и mcp-service не менялись, после обновления выполните `make fe`.
+
 - MCP умеет менять таблицу косметики и работать с формулами. Инструменты `create_cosmetic`,
   `rename_cosmetic`, `update_cosmetic_cell`, `delete_cosmetic`, `create_column`, `update_column`,
   `delete_column`, `reorder_columns`, `pin_column`, `set_dictionary_options`, `get_formula_guide`,

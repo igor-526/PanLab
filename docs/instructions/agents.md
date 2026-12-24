@@ -1,7 +1,7 @@
 # Агентный процесс и обнаружение инструкций
 
 Единый источник правил — `.agents/skills/`. Проектные skills:
-`project-pipeline`, `frontend`, `versioning`, `completion`, `smoke`,
+`project-pipeline` (ядро), [`backend`](../../.agents/skills/backend/SKILL.md), [`quality-gate`](../../.agents/skills/quality-gate/SKILL.md), `frontend`, `versioning`, `completion`, `smoke`,
 [`formulas`](../../.agents/skills/formulas/SKILL.md),
 [`mcp-smoke`](../../.agents/skills/mcp-smoke/SKILL.md). Роль [mcp](../../agents/mcp.md)
 владеет `services/mcp-service`, `docs/instructions/mcp.md`, compose MCP и скиллом `mcp-smoke`. Их `SKILL.md` содержит
@@ -52,12 +52,11 @@ slash-команд, для Cursor — меню skills доступной пов�
 нет, router сообщает блокер и не симулирует независимых исполнителей.
 
 Обычная разработка обновляет верхнее «Не выпущено» через `versioning`.
-После финальных правок и каждого исправления backend всегда выполняет
-`make be`. Обязательный [smoke](smoke.md) проходит на обновлённом контейнере.
-Перед передачей результата оставьте контейнер запущенным и повторно проверьте
-`GET /health`.
-После изменений MCP или `/api/integrations` дополнительно выполняйте `make mcp`
-и smoke по `mcp-smoke`, оба контейнера оставляйте запущенными.
+Пересборка `make be`, smoke и `make mcp` зависят от профиля gate
+([профили](../../.agents/skills/quality-gate/profiles.md), [проверки backend](../../.agents/skills/backend/checks.md)).
+Для QG-FULL и контейнерных правок backend выполняет `make be` и обязательный
+[smoke](smoke.md), оставляет контейнер запущенным и повторно проверяет `GET /health`.
+Изменения MCP или `/api/integrations` требуют `make mcp` и `mcp-smoke` в объёме профиля.
 `completion` активируется только отдельной прямой командой. Финальная sync,
 archive, commit, tag, выпуск, новая ветка и закрытие не следуют из PASS.
 

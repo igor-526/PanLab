@@ -6,6 +6,13 @@ import { expect, it, vi } from 'vitest'
 import { AuthPage } from '@/features/auth'
 import { loadSession, withSession, login } from '@/features/auth/services/auth'
 import { ProfilePage } from '@/features/profile'
+import {
+  RouterProvider,
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+} from '@tanstack/react-router'
 import { server } from './setup'
 
 const api = 'http://localhost/api/auth'
@@ -80,12 +87,18 @@ it('при прямом переходе на регистрацию ждёт н
   expect(screen.queryByText('Зарегистрироваться')).not.toBeInTheDocument()
 })
 
-function renderProfile() {
+async function renderProfile() {
   const client = new QueryClient()
   client.setQueryData(['session'], profile)
+  const root = createRootRoute({ component: ProfilePage })
+  const router = createRouter({
+    routeTree: root.addChildren([createRoute({ getParentRoute: () => root, path: '/' })]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+  })
+  await router.load()
   render(
     <QueryClientProvider client={client}>
-      <ProfilePage />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   )
   return client
@@ -100,7 +113,7 @@ it('сохраняет только изменённые поля и очища�
       return HttpResponse.json(updated)
     }),
   )
-  const client = renderProfile()
+  const client = await renderProfile()
   const user = userEvent.setup()
   await user.clear(screen.getByLabelText('Отчество'))
   await user.click(screen.getByRole('button', { name: 'Сохранить изменения' }))
@@ -110,7 +123,7 @@ it('сохраняет только изменённые поля и очища�
 })
 
 it('сохраняет сессию при неверном пароле, очищает поля после 204', async () => {
-  const client = renderProfile()
+  const client = await renderProfile()
   const user = userEvent.setup()
   server.use(
     http.post(api + '/change-password', unauthorized),
@@ -129,7 +142,7 @@ it('сохраняет сессию при неверном пароле, очи
 })
 
 it('после выхода очищает профиль и кэш запросов', async () => {
-  const client = renderProfile()
+  const client = await renderProfile()
   client.setQueryData(['private'], 'данные')
   server.use(http.post(api + '/logout', empty))
   await userEvent.click(screen.getByRole('button', { name: 'Выйти' }))
@@ -138,7 +151,7 @@ it('после выхода очищает профиль и кэш запрос
 })
 
 it('показывает безопасное сообщение об ошибке 400 без потери введённых данных', async () => {
-  const client = renderProfile()
+  const client = await renderProfile()
   const user = userEvent.setup()
   server.use(
     http.post(api + '/me', () => HttpResponse.json({ detail: 'Адрес занят' }, { status: 400 })),

@@ -64,6 +64,11 @@ const routeTree = root.addChildren([
   }),
   createRoute({
     getParentRoute: () => root,
+    path: '/integrations',
+    component: lazyRouteComponent(() => import('@/features/integrations'), 'IntegrationsPage'),
+  }),
+  createRoute({
+    getParentRoute: () => root,
     path: '/knowledge',
     validateSearch: z.object({ article: z.uuid().optional().catch(undefined) }),
     component: lazyRouteComponent(() => import('@/features/knowledge'), 'KnowledgePage'),

@@ -1,4 +1,5 @@
-import { LogOut, UserRound, LockKeyhole, Palette } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { LogOut, UserRound, LockKeyhole, Palette, Plug } from 'lucide-react'
 import { useSession } from '@/features/auth'
 import type { Profile } from '@/types/api/profile'
 import { ThemePicker } from '@/ui/ThemePicker'
@@ -36,6 +37,19 @@ function ProfileScreen({ profile }: { profile: Profile }) {
             Оформление
           </h2>
           <ThemePicker />
+        </section>
+        <section className={panel}>
+          <h2 className={heading}>
+            <Plug size={20} />
+            Интеграции
+          </h2>
+          <p className="mb-4">Токен и инструкции для подключения MCP-клиентов к вашей таблице.</p>
+          <Link
+            to="/integrations"
+            className="inline-flex min-h-11 items-center rounded-[10px] bg-accent px-4 font-semibold hover:bg-accent/75 sm:min-h-10"
+          >
+            Интеграции
+          </Link>
         </section>
         <div className="flex flex-wrap justify-between gap-4">
           <InstallApp />

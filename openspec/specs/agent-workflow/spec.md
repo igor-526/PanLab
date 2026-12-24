@@ -33,3 +33,10 @@ TBD - created by archiving change mcp-foundation. Update Purpose after archive.
 #### Scenario: Smoke записи
 - **WHEN** выполняется скилл на пересобранных `make be` и `make mcp`
 - **THEN** все критерии 1–11 задачи 011_3 подтверждены командами и кодами, токен не попадает в логи
+
+### Requirement: Smoke раздела интеграций
+Инструкция smoke SHALL содержать сценарий выпуска, перевыпуска и отзыва токена в UI с проверкой `scripts/mcp_call.py` старым и новым токеном и подключением клиента по скопированной ссылке.
+
+#### Scenario: Проверка токена после перевыпуска
+- **WHEN** токен перевыпущен в UI
+- **THEN** старая ссылка отвечает 401, новая вызывает `whoami` и `search_cosmetics`
