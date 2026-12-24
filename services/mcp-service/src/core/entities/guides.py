@@ -4,6 +4,7 @@ from enum import StrEnum
 
 class GuideTopic(StrEnum):
     FORMULAS = "formulas"
+    BATCH = "batch"
 
 
 @dataclass(frozen=True)
@@ -19,5 +20,10 @@ GUIDES: dict[GuideTopic, GuideEntry] = {
         title="Formula language",
         when="before writing, validating or changing a formula column (col, ifelse, dates, limits, examples)",
         file="formulas.md",
+    ),
+    GuideTopic.BATCH: GuideEntry(
+        title="Batch operations",
+        when="before importing or changing many rows or columns, bulk deleting or bulk updating by filter",
+        file="batch.md",
     ),
 }

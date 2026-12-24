@@ -1,11 +1,13 @@
 from uuid import UUID
 
 from core.entities import CellValue, ColumnType
+from core.exceptions import ClientError
 from core.schemas.api import (
     IntegrationCell,
     IntegrationColumn,
     IntegrationQueryResult,
     IntegrationRow,
+    IntegrationRowList,
     IntegrationSchema,
     TableColumn,
     TableQuery,
@@ -62,3 +64,12 @@ class CosmeticIntegrationService:
     async def row(self, workspace: UUID, row: UUID) -> IntegrationRow:
         table = await self._table.row(workspace, row)
         return self._row(table.rows[0], table.columns)
+
+    async def rows(self, workspace: UUID, rows: list[UUID]) -> IntegrationRowList:
+        result = []
+        for index, row in enumerate(rows):
+            try:
+                result.append(await self.row(workspace, row))
+            except ClientError as error:
+                raise ClientError(f"Строка #{index}: {error.detail}") from error
+        return IntegrationRowList(rows=result)

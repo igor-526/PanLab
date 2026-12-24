@@ -27,7 +27,8 @@ Rules:
 Workflow:
 1. Call get_table_schema first to learn the columns, types and dictionary options.
 2. Read a guide before the task it covers. {GUIDES_HINT}
-3. Make one change per call, then verify the result with list_cosmetics or get_cosmetic.
+3. For several rows, columns or options use apply_batch (read the batch guide), not one call per item.
+4. Verify the result with list_cosmetics, get_cosmetic or get_cosmetics.
 
 Guides:
 {topics}"""

@@ -4,6 +4,7 @@ from mcp_types import ToolAnnotations
 from core.schemas import Whoami
 from depends.services import get_whoami
 
+from .batch import register_batch_tools
 from .columns import register_column_tools
 from .errors import tool_errors
 from .formulas import register_formula_tools
@@ -28,4 +29,5 @@ def register_tools(server: MCPServer) -> None:
     register_row_tools(server)
     register_column_tools(server)
     register_formula_tools(server)
+    register_batch_tools(server)
     register_prompts(server)

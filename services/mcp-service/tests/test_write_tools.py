@@ -276,3 +276,58 @@ def test_guide_file_errors(tmp_path) -> None:
     assert GuideFiles(str(GUIDES_DIR)).text(GuideTopic.FORMULAS) == GUIDE.read_text(encoding="utf-8")
     with pytest.raises(ClientError, match="недоступно"):
         GuideFiles(str(tmp_path)).text(GuideTopic.FORMULAS)
+
+
+BATCH_OK = {
+    "dry_run": False,
+    "results": [
+        {
+            "index": 0,
+            "op": "create_rows",
+            "created": [ROW],
+            "affected": None,
+            "samples": [],
+            "options": [],
+        }
+    ],
+}
+
+
+async def test_batch_tools(monkeypatch) -> None:
+    ok = httpx2.Response(200, json=BATCH_OK)
+    rows = {"rows": [{"uuid": ROW, "name": "Гель", "cells": {COLUMN: None}}]}
+    recorder = Recorder(
+        {
+            ("POST", "/batch"): ok,
+            ("POST", "/batch/destructive"): httpx2.Response(200, json={**BATCH_OK, "dry_run": True}),
+            ("POST", "/rows/get"): httpx2.Response(200, json=rows),
+        }
+    )
+    operations = [{"op": "create_rows", "rows": [{"name": "Гель", "cells": {COLUMN: 5}}]}]
+    async with running(monkeypatch) as http:
+        http.state["handler"] = recorder
+        assert data(await tool(http, "apply_batch", {"operations": operations}))["results"][0]["created"] == [ROW]
+        dry = {"operations": [{"op": "delete_rows", "rows": [ROW]}], "dry_run": True}
+        assert data(await tool(http, "apply_destructive_batch", dry))["dry_run"] is True
+        assert data(await tool(http, "get_cosmetics", {"rows": [ROW]}))["rows"][0]["name"] == "Гель"
+        listed = (await post(http, PATH, rpc("tools/list"))).json()["result"]["tools"]
+    assert recorder.seen[0] == ("POST", "/batch", {"operations": operations, "dry_run": False})
+    assert recorder.seen[1][1] == "/batch/destructive" and (recorder.seen[1][2] or {})["dry_run"] is True
+    assert recorder.seen[2] == ("POST", "/rows/get", {"rows": [ROW]})
+    hints = {item["name"]: item["annotations"] for item in listed}
+    assert hints["apply_batch"]["destructiveHint"] is False and hints["apply_batch"]["readOnlyHint"] is False
+    assert hints["apply_destructive_batch"]["destructiveHint"] is True
+    assert hints["get_cosmetics"]["readOnlyHint"] is True
+
+
+async def test_batch_error_keeps_index(monkeypatch) -> None:
+    text = "Операция #3 (create_rows): Колонка не найдена"
+    async with running(monkeypatch) as http:
+        http.state["handler"] = lambda request: httpx2.Response(400, json={"detail": text})
+        result = await tool(http, "apply_batch", {"operations": [{"op": "create_rows", "rows": []}]})
+    assert result["isError"] and text in result["content"][0]["text"]
+
+
+def test_batch_guide_is_published() -> None:
+    assert (GUIDES_DIR / "batch.md").is_file()
+    assert GuideTopic.BATCH in GuideTopic

@@ -1,7 +1,15 @@
-from core.services import ColumnService, CosmeticReadService, FormulaService, GuideService, RowService, WhoamiService
+from core.services import (
+    BatchService,
+    ColumnService,
+    CosmeticReadService,
+    FormulaService,
+    GuideService,
+    RowService,
+    WhoamiService,
+)
 
 from .auth import get_token
-from .repositories import get_backend, get_columns, get_cosmetics, get_formulas, get_rows
+from .repositories import get_backend, get_batches, get_columns, get_cosmetics, get_formulas, get_rows
 from .utils import get_guide_files
 
 
@@ -27,3 +35,7 @@ def get_formula_service() -> FormulaService:
 
 def get_guide_service() -> GuideService:
     return GuideService(get_guide_files())
+
+
+def get_batch_service() -> BatchService:
+    return BatchService(get_batches(), get_cosmetics(), get_token())

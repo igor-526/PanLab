@@ -11,10 +11,16 @@ from core.protocols.repositories import (
     UserRepositoryProtocol,
     WorkspaceRepositoryProtocol,
 )
-from core.protocols.utils import IntegrationTokenCodecProtocol, PasswordProtocol, TokenProtocol
+from core.protocols.utils import (
+    IntegrationTokenCodecProtocol,
+    PasswordProtocol,
+    TokenProtocol,
+    TransactionProtocol,
+)
 from core.services import (
     ArticleService,
     AuthService,
+    CosmeticBatchService,
     CosmeticCellService,
     CosmeticColumnService,
     CosmeticIntegrationService,
@@ -28,6 +34,7 @@ from core.services import (
     RegistrationService,
     SessionService,
 )
+from settings import Settings
 
 from .repositories import (
     get_articles,
@@ -38,7 +45,7 @@ from .repositories import (
     get_users,
     get_workspaces,
 )
-from .utils import get_integration_token_codec, get_passwords, get_tokens
+from .utils import get_integration_token_codec, get_passwords, get_settings, get_tokens, get_transaction
 
 
 def get_registration(
@@ -133,3 +140,18 @@ def get_integration_formula_service(
     editor: Annotated[IntegrationColumnService, Depends(get_integration_column_service)],
 ) -> IntegrationFormulaService:
     return IntegrationFormulaService(service, table, columns, editor)
+
+
+def get_cosmetic_batch_service(
+    transaction: Annotated[TransactionProtocol, Depends(get_transaction)],
+    rows: Annotated[CosmeticService, Depends(get_cosmetic_service)],
+    cells: Annotated[CosmeticCellService, Depends(get_cosmetic_cell_service)],
+    columns: Annotated[CosmeticColumnService, Depends(get_cosmetic_column_service)],
+    editor: Annotated[IntegrationColumnService, Depends(get_integration_column_service)],
+    formulas: Annotated[IntegrationFormulaService, Depends(get_integration_formula_service)],
+    table: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CosmeticBatchService:
+    return CosmeticBatchService(
+        transaction, rows, cells, columns, editor, formulas, table, settings.batch_timeout_seconds
+    )

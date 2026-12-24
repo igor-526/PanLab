@@ -1,4 +1,5 @@
 from .api import (
+    BatchBody,
     CellInput,
     CellWrite,
     ColumnChanges,
@@ -15,15 +16,21 @@ from .api import (
     OptionsBody,
     Pagination,
     PinBody,
+    RowIdsBody,
     RowName,
     SortRule,
     TableQuery,
 )
 from .projections import (
+    BatchOperationResult,
+    BatchOptions,
+    BatchResult,
+    BatchSample,
     Column,
     CosmeticPage,
     CosmeticQueryResult,
     CosmeticRow,
+    CosmeticRows,
     Created,
     Done,
     Formula,
@@ -37,6 +44,13 @@ from .projections import (
 )
 
 __all__ = [
+    "BatchBody",
+    "RowIdsBody",
+    "BatchOperationResult",
+    "BatchOptions",
+    "BatchResult",
+    "BatchSample",
+    "CosmeticRows",
     "CellInput",
     "CellWrite",
     "Column",

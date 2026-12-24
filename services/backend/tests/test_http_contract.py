@@ -39,6 +39,9 @@ def test_documented_responses() -> None:
         "/api/integrations/cosmetics/schema",
         "/api/integrations/cosmetics/query",
         "/api/integrations/cosmetics/rows",
+        "/api/integrations/cosmetics/rows/get",
+        "/api/integrations/cosmetics/batch",
+        "/api/integrations/cosmetics/batch/destructive",
         "/api/integrations/cosmetics/rows/{row}",
         "/api/integrations/cosmetics/rows/{row}/cells/{column}",
         "/api/integrations/cosmetics/columns",
@@ -72,7 +75,11 @@ def test_documented_responses() -> None:
                 and not path.endswith(("formula-preview", "/query"))
             )
             written = path.startswith("/api/integrations/cosmetics") and (
-                method == "delete" or (method == "post" and not path.endswith(("/options", "/validate", "/query")))
+                method == "delete"
+                or (
+                    method == "post"
+                    and not path.endswith(("/options", "/validate", "/query", "/rows/get", "/batch", "/destructive"))
+                )
             )
             created = path.endswith(("/cosmetics/rows", "/cosmetics/columns", "/columns/formula"))
             success = (

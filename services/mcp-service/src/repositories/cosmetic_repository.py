@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from core.schemas import CosmeticQueryResult, CosmeticRow, TableQuery, TableSchema
+from core.schemas import CosmeticQueryResult, CosmeticRow, CosmeticRows, RowIdsBody, TableQuery, TableSchema
 
 from .integration_client import IntegrationClient
 
@@ -17,6 +17,11 @@ class CosmeticRepository(IntegrationClient):
     async def query(self, token: str, query: TableQuery) -> CosmeticQueryResult:
         response = await self._send("POST", f"{ROOT}/query", token, query.model_dump_json(exclude_none=False))
         return self._parse(response, CosmeticQueryResult)
+
+    async def rows(self, token: str, rows: list[UUID]) -> CosmeticRows:
+        body = RowIdsBody(rows=rows).model_dump_json()
+        response = await self._send("POST", f"{ROOT}/rows/get", token, body)
+        return self._parse(response, CosmeticRows)
 
     async def row(self, token: str, row: UUID) -> CosmeticRow:
         response = await self._send("GET", f"{ROOT}/rows/{row}", token)

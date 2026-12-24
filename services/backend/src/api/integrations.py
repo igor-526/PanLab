@@ -5,6 +5,8 @@ from fastapi import APIRouter, Depends
 
 from core.entities import User
 from core.schemas.api import (
+    BatchRequest,
+    BatchResult,
     ColumnOrder,
     ColumnPin,
     CosmeticName,
@@ -21,11 +23,14 @@ from core.schemas.api import (
     IntegrationOptions,
     IntegrationQueryResult,
     IntegrationRow,
+    IntegrationRowIds,
+    IntegrationRowList,
     IntegrationSchema,
     Profile,
     TableQuery,
 )
 from core.services import (
+    CosmeticBatchService,
     CosmeticCellService,
     CosmeticColumnService,
     CosmeticIntegrationService,
@@ -36,6 +41,7 @@ from core.services import (
 )
 from depends.auth import integration_user, integration_user_for_update
 from depends.services import (
+    get_cosmetic_batch_service,
     get_cosmetic_cell_service,
     get_cosmetic_column_service,
     get_cosmetic_integration_service,
@@ -80,6 +86,33 @@ async def cosmetic_row(
     service: Annotated[CosmeticIntegrationService, Depends(get_cosmetic_integration_service)],
 ) -> IntegrationRow:
     return await service.row(current[1], row)
+
+
+@router.post("/cosmetics/rows/get")
+async def cosmetic_rows(
+    data: IntegrationRowIds,
+    current: Annotated[tuple[User, UUID], Depends(integration_user)],
+    service: Annotated[CosmeticIntegrationService, Depends(get_cosmetic_integration_service)],
+) -> IntegrationRowList:
+    return await service.rows(current[1], data.rows)
+
+
+@router.post("/cosmetics/batch")
+async def cosmetic_batch(
+    data: BatchRequest,
+    current: Annotated[tuple[User, UUID], Depends(integration_user_for_update)],
+    service: Annotated[CosmeticBatchService, Depends(get_cosmetic_batch_service)],
+) -> BatchResult:
+    return await service.run(current[1], data.operations, data.dry_run, destructive=False)
+
+
+@router.post("/cosmetics/batch/destructive")
+async def cosmetic_destructive_batch(
+    data: BatchRequest,
+    current: Annotated[tuple[User, UUID], Depends(integration_user_for_update)],
+    service: Annotated[CosmeticBatchService, Depends(get_cosmetic_batch_service)],
+) -> BatchResult:
+    return await service.run(current[1], data.operations, data.dry_run, destructive=True)
 
 
 @router.post("/cosmetics/rows")

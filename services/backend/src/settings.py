@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(default=15, gt=0, le=525600)
     refresh_token_expire_days: int = Field(default=7, gt=0, le=3650)
     cors_origins: list[str] = Field(default_factory=list)
+    batch_timeout_seconds: int = Field(default=30, gt=0, le=300)
 
     @field_validator("cors_origins")
     @classmethod
