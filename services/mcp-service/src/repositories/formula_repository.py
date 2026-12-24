@@ -16,12 +16,12 @@ class FormulaRepository(IntegrationClient):
     ) -> FormulaValidation:
         body = FormulaCheckBody(expression=expression, type=column_type, column=column).model_dump_json()
         response = await self._send("POST", f"{ROOT}/formulas/validate", token, body)
-        return FormulaValidation.model_validate(response.json())
+        return self._parse(response, FormulaValidation)
 
     async def create(self, token: str, title: str, column_type: ColumnType, expression: str) -> Created:
         body = FormulaColumnBody(title=title, type=column_type, expression=expression).model_dump_json()
         response = await self._send("POST", f"{ROOT}/columns/formula", token, body)
-        return Created.model_validate(response.json())
+        return self._parse(response, Created)
 
     async def update(self, token: str, column: UUID, expression: str, revision: int) -> None:
         body = FormulaUpdateBody(expression=expression, revision=revision).model_dump_json()

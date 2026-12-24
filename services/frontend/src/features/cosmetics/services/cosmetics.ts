@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { request } from '@/api/client'
-import { apiRoot } from '@/config/api'
 import type { TableQuerySpec } from '@/types/tableQuery'
 import { pageSize } from '@/types/tableQuery'
 import {
@@ -13,6 +12,8 @@ import {
 } from '@/types/table'
 
 const path = '/cosmetics'
+/** Backend отдаёт endpoints относительно своего корня, не зависящего от VITE_API_BASE_URL. */
+const endpointRoot = '/api'
 const types = {
   text: z.string(),
   decimal: z.number(),
@@ -50,7 +51,7 @@ const cosmetics = table
       const positions = new Map(c.options?.map(({ uuid }, index) => [uuid, index]))
       return rows.every((row) => {
         const value = row.values[c.key]
-        const url = apiRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
+        const url = endpointRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
         if (c.editable ? row.endpoints[c.key] !== url : Object.hasOwn(row.endpoints, c.key))
           return false
         if (row.formula_issues[c.key] && value !== null) return false
@@ -123,7 +124,7 @@ export function execute(command: Command) {
     case 'pin':
       return request(path + '/columns/' + command.uuid + '/pin', empty, { pinned: command.pinned })
     case 'save':
-      return request(command.endpoint.slice(apiRoot.length), empty, {
+      return request(command.endpoint.slice(endpointRoot.length), empty, {
         [command.key]: command.value,
       })
   }

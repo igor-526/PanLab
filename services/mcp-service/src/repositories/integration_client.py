@@ -1,6 +1,7 @@
 import logging
 
 import httpx2
+from pydantic import BaseModel, ValidationError
 
 from core.exceptions import ClientError, UnauthorizedError
 
@@ -32,9 +33,25 @@ class IntegrationClient:
         if response.status_code == 400:
             raise ClientError(self._detail(response))
         if response.status_code not in {200, 204}:
-            logger.error("Неожиданный ответ backend: %s", response.status_code)
-            raise ClientError("Backend вернул неожиданный ответ")
+            logger.error("Неожиданный ответ backend: %s", self._where(response))
+            raise ClientError(f"Backend вернул неожиданный ответ ({self._where(response)})")
         return response
+
+    @staticmethod
+    def _where(response: httpx2.Response) -> str:
+        """Статус и маршрут без заголовков, query и тела, чтобы не раскрыть токен и данные."""
+        request = response.request
+        return f"HTTP {response.status_code}, {request.method} {request.url.path}"
+
+    def _parse[M: BaseModel](self, response: httpx2.Response, model: type[M]) -> M:
+        try:
+            return model.model_validate(response.json())
+        except ValueError, ValidationError:
+            # Текст ValidationError содержит значения из ответа, поэтому пишем только имя модели и маршрут.
+            logger.error("Ответ backend нарушает схему %s: %s", model.__name__, self._where(response))
+            raise ClientError(
+                f"Backend вернул ответ неожиданного формата ({self._where(response)}, схема {model.__name__})"
+            ) from None
 
     @staticmethod
     def _detail(response: httpx2.Response) -> str:

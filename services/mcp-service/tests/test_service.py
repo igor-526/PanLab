@@ -185,6 +185,18 @@ async def test_repository_errors(caplog) -> None:
     with pytest.raises(ClientError, match="неожиданный"):
         await repo.me(TOKEN)
 
+    with pytest.raises(ClientError, match=r"HTTP 500, GET /api/integrations/me") as status_error:
+        await repo.me(TOKEN)
+    assert TOKEN not in status_error.value.detail
+
+    for response in (httpx2.Response(200, text="<html>" + TOKEN), httpx2.Response(200, json={"uuid": TOKEN})):
+        wrong = BackendRepository(backend_client(lambda request, response=response: response))
+        shape_text = r"неожиданного формата \(HTTP 200, GET /api/integrations/me, схема Whoami\)"
+        with pytest.raises(ClientError, match=shape_text) as shape:
+            await wrong.me(TOKEN)
+        assert TOKEN not in shape.value.detail
+        assert TOKEN not in caplog.text
+
     def broken(request):
         raise httpx2.ConnectError(TOKEN)
 

@@ -12,12 +12,12 @@ class CosmeticRepository(IntegrationClient):
 
     async def schema(self, token: str) -> TableSchema:
         response = await self._send("GET", f"{ROOT}/schema", token)
-        return TableSchema.model_validate(response.json())
+        return self._parse(response, TableSchema)
 
     async def query(self, token: str, query: TableQuery) -> CosmeticQueryResult:
         response = await self._send("POST", f"{ROOT}/query", token, query.model_dump_json(exclude_none=False))
-        return CosmeticQueryResult.model_validate(response.json())
+        return self._parse(response, CosmeticQueryResult)
 
     async def row(self, token: str, row: UUID) -> CosmeticRow:
         response = await self._send("GET", f"{ROOT}/rows/{row}", token)
-        return CosmeticRow.model_validate(response.json())
+        return self._parse(response, CosmeticRow)

@@ -21,7 +21,7 @@ class ColumnRepository(IntegrationClient):
 
     async def create(self, token: str, data: ColumnCreate) -> Created:
         response = await self._send("POST", ROOT, token, data.model_dump_json())
-        return Created.model_validate(response.json())
+        return self._parse(response, Created)
 
     async def update(self, token: str, column: UUID, changes: ColumnChanges) -> None:
         # Только заданные поля: backend отличает явный null от отсутствующего поля.
@@ -39,4 +39,4 @@ class ColumnRepository(IntegrationClient):
     async def set_options(self, token: str, column: UUID, options: list[OptionInput]) -> OptionList:
         body = OptionsBody(options=options).model_dump_json()
         response = await self._send("POST", f"{ROOT}/{column}/options", token, body)
-        return OptionList.model_validate(response.json())
+        return self._parse(response, OptionList)

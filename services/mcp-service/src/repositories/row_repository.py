@@ -12,7 +12,7 @@ class RowRepository(IntegrationClient):
 
     async def create(self, token: str, name: str) -> Created:
         response = await self._send("POST", ROOT, token, RowName(name=name).model_dump_json())
-        return Created.model_validate(response.json())
+        return self._parse(response, Created)
 
     async def rename(self, token: str, row: UUID, name: str) -> None:
         await self._send("POST", f"{ROOT}/{row}", token, RowName(name=name).model_dump_json())

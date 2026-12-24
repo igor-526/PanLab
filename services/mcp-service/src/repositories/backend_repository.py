@@ -8,4 +8,4 @@ class BackendRepository(IntegrationClient):
 
     async def me(self, token: str) -> Whoami:
         response = await self._send("GET", "/api/integrations/me", token)
-        return Whoami.model_validate(response.json())
+        return self._parse(response, Whoami)
