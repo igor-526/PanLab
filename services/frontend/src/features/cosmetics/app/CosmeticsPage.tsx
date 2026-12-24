@@ -1,16 +1,44 @@
 import { useState } from 'react'
-import { Plus, Columns3, Trash2, Settings2, Pencil } from 'lucide-react'
+import {
+  Plus,
+  Columns3,
+  Trash2,
+  Settings2,
+  Pencil,
+  ArrowUpDown,
+  ListFilter,
+  FilterX,
+} from 'lucide-react'
 import { Button } from '@/ui/primitives/Button'
+import { IconButton } from '@/ui/primitives/IconButton'
 import { DataTable, Action } from '@/ui/table/DataTable'
+import { useNearEnd } from '@/hooks/useNearEnd'
+import { buildFilter, buildSort, newGroup } from '@/lib/tableQuery'
+import { emptySpec, type GroupDraft, type SortDraft, type TableQuerySpec } from '@/types/tableQuery'
 import { useCosmetics } from '../hooks/useCosmetics'
 import { SheetDialog, type Operation } from '../ui/SheetDialog'
+import { FilterDrawer } from '../ui/FilterDrawer'
+import { SortDrawer } from '../ui/SortDrawer'
 import type { Command } from '../services/cosmetics'
+
+// Первая группа создаётся пустой, условия добавляет пользователь.
+const firstGroup = (): GroupDraft => newGroup()
 
 export function CosmeticsPage() {
   const [operation, setOperation] = useState<Operation>()
-  const { query, change } = useCosmetics()
-  const data = query.data
+  // Применённый запрос уходит на сервер, черновики живут, пока открыта страница, и переживают закрытие панелей.
+  const [applied, setApplied] = useState<TableQuerySpec>(emptySpec)
+  const [filterDraft, setFilterDraft] = useState<GroupDraft[]>(() => [firstGroup()])
+  const [sortDraft, setSortDraft] = useState<SortDraft[]>([])
+  const [drawer, setDrawer] = useState<'filter' | 'sort'>()
+  const [drawerError, setDrawerError] = useState<string>()
+  const { query, data, change } = useCosmetics(applied)
   const refresh = () => void query.refetch()
+  const more = useNearEnd<HTMLDivElement>(
+    () => void query.fetchNextPage(),
+    query.hasNextPage && !query.isFetchingNextPage && !query.isError,
+    data?.rows.length,
+  )
   function open(op: Operation) {
     change.reset()
     setOperation(op)
@@ -18,16 +46,41 @@ export function CosmeticsPage() {
   function submit(cmd: Command) {
     change.mutate(cmd, { onSuccess: () => setOperation(undefined) })
   }
+  function toggle(kind: 'filter' | 'sort', show: boolean) {
+    setDrawerError(undefined)
+    setDrawer(show ? kind : undefined)
+  }
+  function applyFilter() {
+    const built = buildFilter(filterDraft, data?.columns ?? [])
+    if (!built.ok) return setDrawerError(built.error)
+    setApplied({ ...applied, filter: { groups: built.value } })
+    toggle('filter', false)
+  }
+  function applySort() {
+    const built = buildSort(sortDraft, data?.columns ?? [])
+    if (!built.ok) return setDrawerError(built.error)
+    setApplied({ ...applied, sort: built.value })
+    toggle('sort', false)
+  }
+  function reset() {
+    setApplied(emptySpec)
+    setFilterDraft([firstGroup()])
+    setSortDraft([])
+  }
   const error =
     query.error ?? (change.variables?.action !== 'save' && !operation ? change.error : null)
+  const active = applied.filter.groups.length > 0 || applied.sort.length > 0
   return (
     <section className="grid min-w-0 grid-cols-1 gap-5 px-3 py-5 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="mr-auto flex items-center gap-3 text-2xl sm:text-3xl">
           Косметика
           {data && (
-            <span className="rounded-full bg-accent px-3 py-1 text-sm tabular-nums">
-              {data.rows.length}
+            <span
+              className="rounded-full bg-accent px-3 py-1 text-sm tabular-nums"
+              aria-label={'Всего средств ' + data.total}
+            >
+              {data.total}
             </span>
           )}
         </h1>
@@ -45,6 +98,15 @@ export function CosmeticsPage() {
               <Columns3 />
               Добавить колонку
             </Button>
+            <IconButton label="Сортировка" onClick={() => toggle('sort', true)}>
+              <ArrowUpDown />
+            </IconButton>
+            <IconButton label="Фильтрация" onClick={() => toggle('filter', true)}>
+              <ListFilter />
+            </IconButton>
+            <IconButton label="Сбросить фильтры и сортировку" onClick={reset}>
+              <FilterX />
+            </IconButton>
           </div>
         )}
       </div>
@@ -122,15 +184,44 @@ export function CosmeticsPage() {
               })
             }}
           />
+          <div ref={more} aria-hidden className="h-px" />
+          {query.isFetchingNextPage && <p role="status">Загрузка следующих средств…</p>}
           {!data.rows.length && (
             <div className="mx-auto max-w-sm py-12 text-center">
-              <h3>Пока нет средств</h3>
+              <h3>{active ? 'Ничего не найдено' : 'Пока нет средств'}</h3>
               <p className="mt-2 text-muted-foreground">
-                Добавьте первое средство. Для объёма, срока годности и других свойств создайте
-                колонки.
+                {active
+                  ? 'Измените условия фильтрации или сбросьте их.'
+                  : 'Добавьте первое средство. Для объёма, срока годности и других свойств создайте колонки.'}
               </p>
             </div>
           )}
+          <FilterDrawer
+            open={drawer === 'filter'}
+            onOpenChange={(show) => toggle('filter', show)}
+            columns={data.columns}
+            draft={filterDraft}
+            change={setFilterDraft}
+            clear={() => {
+              setFilterDraft([firstGroup()])
+              setDrawerError(undefined)
+            }}
+            apply={applyFilter}
+            error={drawerError}
+          />
+          <SortDrawer
+            open={drawer === 'sort'}
+            onOpenChange={(show) => toggle('sort', show)}
+            columns={data.columns}
+            draft={sortDraft}
+            change={setSortDraft}
+            clear={() => {
+              setSortDraft([])
+              setDrawerError(undefined)
+            }}
+            apply={applySort}
+            error={drawerError}
+          />
         </>
       )}
       {operation && data && (
@@ -139,7 +230,7 @@ export function CosmeticsPage() {
           table={data}
           refresh={async () => {
             const result = await query.refetch({ throwOnError: true })
-            return result.data!
+            return result.data!.pages.at(-1)!
           }}
           busy={change.isPending}
           error={change.error?.message}

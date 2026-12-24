@@ -1,11 +1,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from core.entities import CellValue, User
 from core.protocols.repositories import CosmeticRepositoryProtocol
 from core.schemas.api import (
+    DEFAULT_LIMIT,
+    MAX_LIMIT,
+    MAX_OFFSET,
     ColumnKey,
     ColumnOrder,
     ColumnPin,
@@ -15,6 +18,8 @@ from core.schemas.api import (
     ErrorResponse,
     FormulaPreview,
     FormulaPreviewRequest,
+    Pagination,
+    TableQuery,
 )
 from core.services import CosmeticCellService, CosmeticColumnService, CosmeticService, CosmeticTableService
 from depends.auth import current_user, current_user_for_update
@@ -37,8 +42,19 @@ router = APIRouter(
 async def cosmetics_table(
     current: Annotated[tuple[User, UUID], Depends(current_user)],
     service: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+    limit: Annotated[int, Query(ge=1, le=MAX_LIMIT, description="Число строк на странице")] = DEFAULT_LIMIT,
+    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET, description="Сколько строк пропустить")] = 0,
 ) -> CosmeticTable:
-    return await service.table(current[1])
+    return await service.table(current[1], TableQuery(pagination=Pagination(limit=limit, offset=offset)))
+
+
+@router.post("/query")
+async def query_cosmetics_table(
+    data: TableQuery,
+    current: Annotated[tuple[User, UUID], Depends(current_user)],
+    service: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+) -> CosmeticTable:
+    return await service.table(current[1], data)
 
 
 @router.post("/rows", status_code=204)

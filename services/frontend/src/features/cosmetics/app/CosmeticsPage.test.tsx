@@ -21,8 +21,9 @@ const name = {
   movable: false,
   pinned: true,
   configurable: false,
-  filterable: false,
-  sortable: false,
+  filterable: true,
+  sortable: true,
+  operators: ['equals', 'contains', 'regex'],
   formula: null,
 }
 const uuid = crypto.randomUUID()
@@ -32,7 +33,14 @@ const row = {
   endpoints: { name: '/api/cosmetics/rows/' + uuid },
   formula_issues: {},
 }
-const data = { columns: [name], rows: [row], formula_context: 'context' }
+const data = {
+  columns: [name],
+  rows: [row],
+  total: 1,
+  limit: 50,
+  offset: 0,
+  formula_context: 'context',
+}
 const empty = () => new HttpResponse(null, { status: 204 })
 const error = () => HttpResponse.json({ detail: 'Ошибка операции' }, { status: 400 })
 function setup() {

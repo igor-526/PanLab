@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { request } from '@/api/client'
 import { apiRoot } from '@/config/api'
+import type { TableQuerySpec } from '@/types/tableQuery'
+import { pageSize } from '@/types/tableQuery'
 import {
   table,
   slug,
@@ -66,8 +68,17 @@ const cosmetics = table
     })
   })
 export type CosmeticsTable = z.infer<typeof cosmetics>
-export function readTable() {
-  return request(path, cosmetics)
+/** Без фильтра и сортировки используется простой GET, иначе универсальный запрос. */
+export function readTable(spec?: TableQuerySpec, offset = 0) {
+  if (spec && (spec.filter.groups.length || spec.sort.length))
+    return request(path + '/query', cosmetics, {
+      ...spec,
+      pagination: { limit: pageSize, offset },
+    })
+  return request(
+    path + '?' + new URLSearchParams({ limit: String(pageSize), offset: String(offset) }),
+    cosmetics,
+  )
 }
 type FormulaWrite = { expression: string; context: string; revision?: number }
 export type FormulaInput = FormulaWrite & { type: z.infer<typeof formulaType>; column?: string }

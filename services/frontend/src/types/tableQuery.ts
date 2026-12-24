@@ -1,0 +1,59 @@
+import { z } from 'zod'
+
+export const filterOperator = z.enum([
+  'equals',
+  'contains',
+  'regex',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'is',
+  'in',
+  'not_in',
+])
+export type FilterOperator = z.infer<typeof filterOperator>
+export type Logic = 'and' | 'or'
+export type SortDirection = 'asc' | 'desc'
+export type FilterValue = string | number | boolean | string[]
+export interface FilterCondition {
+  logic: Logic | null
+  column: string
+  operator: FilterOperator
+  value: FilterValue
+}
+export interface FilterGroup {
+  logic: Logic | null
+  conditions: FilterCondition[]
+}
+export interface SortRule {
+  column: string
+  direction: SortDirection
+}
+export interface TableQuerySpec {
+  filter: { groups: FilterGroup[] }
+  sort: SortRule[]
+}
+export const emptySpec: TableQuerySpec = { filter: { groups: [] }, sort: [] }
+/** Размер страницы совпадает со значением по умолчанию на сервере. */
+export const pageSize = 50
+export const maxSortRules = 5
+
+/** Черновики хранят значения полей как строки, пока пользователь вводит условие. */
+export interface ConditionDraft {
+  id: string
+  logic: Logic | ''
+  column: string
+  operator: FilterOperator | ''
+  value: string | string[]
+}
+export interface GroupDraft {
+  id: string
+  logic: Logic | ''
+  conditions: ConditionDraft[]
+}
+export interface SortDraft {
+  id: string
+  column: string
+  direction: SortDirection
+}

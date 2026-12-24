@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from core.entities import CellValue, ColumnType, Cosmetic, CosmeticColumn
+from core.entities import OPERATORS_BY_TYPE, CellValue, ColumnType, Cosmetic, CosmeticColumn
 from core.protocols.repositories import CosmeticColumnRepositoryProtocol, CosmeticRepositoryProtocol
 from core.schemas.api import (
     ColumnStyle,
@@ -11,11 +11,13 @@ from core.schemas.api import (
     FormulaPreviewRequest,
     FormulaPreviewRow,
     TableColumn,
+    TableQuery,
     TableRow,
 )
 
 from .cosmetic_column_service import CosmeticColumnService
 from .formula_service import CompiledFormula, FormulaService
+from .table_query_service import TableQueryService
 
 
 class CosmeticTableService:
@@ -37,6 +39,9 @@ class CosmeticTableService:
             movable=False,
             configurable=False,
             editable=True,
+            filterable=True,
+            sortable=True,
+            operators=OPERATORS_BY_TYPE[ColumnType.TEXT],
             fill=None,
         )
 
@@ -67,7 +72,9 @@ class CosmeticTableService:
                 endpoints[column.key] = f"{path}/cells/{column.id}"
         return TableRow(uuid=row.id, values=values, endpoints=endpoints, formula_issues=issues)
 
-    async def table(self, workspace: UUID) -> CosmeticTable:
+    async def table(self, workspace: UUID, query: TableQuery | None = None) -> CosmeticTable:
+        query = query or TableQuery()
+        page = query.pagination
         items = await self._columns.all_for_read(workspace)
         sources = CosmeticColumnService.formula_sources(items)
         formulas = {}
@@ -83,13 +90,34 @@ class CosmeticTableService:
                     uuid=item.id,
                     movable=True,
                     configurable=True,
+                    filterable=True,
+                    sortable=True,
+                    operators=OPERATORS_BY_TYPE[item.type],
                     formula=output,
                     **item.model_dump(exclude={"id", "position", "formula_expression", "formula_revision"}),
                 )
             )
-        rows = [self._row(row, items, formulas) for row in await self._rows.all(workspace)]
+        predicate = TableQueryService.predicate(query, columns)
+        # Пустой список проверяет правила сортировки до чтения строк.
+        TableQueryService.order(query, columns, list[TableRow](), lambda row: row.values)
+        if query.filter.groups or query.sort:
+            # Формулы не хранятся, поэтому фильтр и порядок считаются над вычисленными значениями всех строк.
+            found = [self._row(row, items, formulas) for row in await self._rows.all(workspace)]
+            found = [row for row in found if predicate(row.values)]
+            found = TableQueryService.order(query, columns, found, lambda row: row.values)
+            total = len(found)
+            rows = found[page.offset : page.offset + page.limit]
+        else:
+            total = await self._rows.count(workspace)
+            stored = await self._rows.all(workspace, limit=page.limit, offset=page.offset)
+            rows = [self._row(row, items, formulas) for row in stored]
         return CosmeticTable(
-            columns=columns, rows=rows, formula_context=CosmeticColumnService.formula_context(workspace, sources)
+            columns=columns,
+            rows=rows,
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+            formula_context=CosmeticColumnService.formula_context(workspace, sources),
         )
 
     async def formula_preview(self, workspace: UUID, draft: FormulaPreviewRequest) -> FormulaPreview:

@@ -62,6 +62,9 @@ async def test_row_and_system_column(client):
     assert initial == {
         "formula_context": initial["formula_context"],
         "rows": [],
+        "total": 0,
+        "limit": 50,
+        "offset": 0,
         "columns": [
             dict(
                 SETTINGS,
@@ -72,8 +75,9 @@ async def test_row_and_system_column(client):
                 pinned=True,
                 movable=False,
                 configurable=False,
-                filterable=False,
-                sortable=False,
+                filterable=True,
+                sortable=True,
+                operators=["equals", "contains", "regex"],
                 multiple=None,
                 options=None,
                 formula=None,
@@ -601,3 +605,283 @@ async def test_formula_editor_round_trip_after_long_source_title(client):
     assert draft.status_code == 200 and draft.json() == {"rows": []}
     await change(client, f"{route}/{formula['uuid']}", formula_settings(expression, context, revision=1))
     assert (await table(client))["columns"][-1]["formula"] == {"expression": expression, "revision": 2}
+
+
+QUERY = ROOT + "/query"
+
+
+async def query(client, *, groups=(), sort=(), **page):
+    body = {"filter": {"groups": list(groups)}, "sort": list(sort)}
+    if page:
+        body["pagination"] = page
+    return await client.post(QUERY, json=body)
+
+
+def group(*conditions, logic=None):
+    return {
+        "logic": logic,
+        "conditions": [
+            dict(logic=c[3] if len(c) > 3 else None, column=c[0], operator=c[1], value=c[2]) for c in conditions
+        ],
+    }
+
+
+async def names(client, **kwargs):
+    response = await query(client, **kwargs)
+    assert response.status_code == 200, response.text
+    return [row["values"]["name"] for row in response.json()["rows"]]
+
+
+async def seeded(client):
+    """Таблица из пяти средств с колонками всех типов, справочником и формулой."""
+    kinds = dict(num="integer", dec="decimal", flag="boolean", day="date", hour="time", moment="datetime")
+    for title, kind in kinds.items():
+        await change(client, ROOT + "/columns", dict(SETTINGS, title=title, type=kind))
+    await change(client, ROOT + "/columns", dict(SETTINGS, title="text", type="text"))
+    await change(
+        client,
+        ROOT + "/columns",
+        dict(DICTIONARY, title="zone", options=[{"label": "А"}, {"label": "Б"}, {"label": "В"}]),
+    )
+    for name in ["Мыло", "крем", "Гель", "Тоник", "Пенка"]:
+        await change(client, ROOT + "/rows", {"name": name})
+    state = await table(client)
+    cols = {c["title"]: c for c in state["columns"]}
+    zone = {o["label"]: o["uuid"] for o in cols["zone"]["options"]}
+    context = state["formula_context"]
+    await change(client, ROOT + "/columns", formula_settings('col("num") * 2', context, title="double"))
+    state = await table(client)
+    cols = {c["title"]: c for c in state["columns"]}
+    rows = {r["values"]["name"]: r for r in state["rows"]}
+    data = {
+        "Мыло": dict(
+            num=5,
+            dec=1.5,
+            flag=True,
+            day="2026-01-10",
+            hour="09:30",
+            moment="2026-01-10T09:30:00Z",
+            text="Aqua 7",
+            zone=[zone["А"]],
+        ),
+        "крем": dict(
+            num=0,
+            dec=2.5,
+            flag=False,
+            day="2026-02-10",
+            hour="10:00",
+            moment="2026-02-10T10:00:00Z",
+            text="aqua",
+            zone=[zone["Б"], zone["В"]],
+        ),
+        "Гель": dict(
+            num=10,
+            dec=-1,
+            flag=False,
+            day="2026-03-10",
+            hour="23:59",
+            moment="2026-03-10T23:59:00Z",
+            text="Oil",
+            zone=[zone["В"]],
+        ),
+        "Тоник": dict(num=5),
+        "Пенка": dict(),
+    }
+    for name, values in data.items():
+        for title, value in values.items():
+            key = cols[title]["key"]
+            await change(client, rows[name]["endpoints"][key], {key: value})
+    return {t: c["uuid"] for t, c in cols.items()}, zone
+
+
+async def test_pagination_defaults_bounds_and_stability(client):
+    for index in range(120):
+        await change(client, ROOT + "/rows", {"name": f"Средство {index:03}"})
+    first = await table(client)
+    assert (len(first["rows"]), first["total"], first["limit"], first["offset"]) == (50, 120, 50, 0)
+    seen = []
+    for offset in (0, 50, 100):
+        response = await client.get(ROOT, params={"limit": 50, "offset": offset})
+        seen += [row["uuid"] for row in response.json()["rows"]]
+    assert len(seen) == len(set(seen)) == 120
+    assert [row["uuid"] for row in first["rows"]] == seen[:50]
+    assert len((await client.get(ROOT, params={"limit": 100})).json()["rows"]) == 100
+    assert (await client.get(ROOT, params={"offset": 120})).json()["rows"] == []
+    for params in [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"limit": "x"}, {"offset": 2**40}]:
+        error(await client.get(ROOT, params=params))
+    for page in [{"limit": 0}, {"limit": 101}, {"offset": -1}]:
+        error(await query(client, **page))
+    # Одинаковые значения сортировки не теряются и не повторяются между страницами.
+    await change(client, ROOT + "/rows", {"name": "Средство 000"})
+    paged = []
+    for offset in range(0, 121, 40):
+        paged += await names(client, sort=[{"column": str(UUID(int=0)), "direction": "desc"}], limit=40, offset=offset)
+    assert len(paged) == 121 and paged == sorted(paged, key=str.casefold, reverse=True)
+
+
+async def test_filter_types_and_operators(client):
+    c, zone = await seeded(client)
+    name = str(UUID(int=0))
+
+    async def found(*conditions):
+        return await names(client, groups=[group(*conditions)])
+
+    assert await found((name, "equals", "Мыло")) == ["Мыло"]
+    assert await found((name, "contains", "ЕН")) == ["Пенка"]
+    assert await found((c["text"], "equals", "aqua")) == ["крем"]
+    assert await found((c["text"], "contains", "AQUA")) == ["Мыло", "крем"]
+    assert await found((c["text"], "regex", r"\d$")) == ["Мыло"]
+    assert await found((c["num"], "gt", 0)) == ["Мыло", "Гель", "Тоник"]
+    assert await found((c["num"], "gte", 5)) == ["Мыло", "Гель", "Тоник"]
+    assert await found((c["num"], "lt", 5)) == ["крем"]
+    assert await found((c["num"], "lte", 5)) == ["Мыло", "крем", "Тоник"]
+    assert await found((c["num"], "equals", 0)) == ["крем"]
+    assert await found((c["dec"], "lt", 0)) == ["Гель"]
+    assert await found((c["dec"], "gte", (1.5).__float__())) == ["Мыло", "крем"]
+    assert await found((c["flag"], "is", False)) == ["крем", "Гель"]
+    assert await found((c["flag"], "is", True)) == ["Мыло"]
+    assert await found((c["day"], "gt", "2026-01-10")) == ["крем", "Гель"]
+    assert await found((c["hour"], "lte", "10:00")) == ["Мыло", "крем"]
+    assert await found((c["moment"], "equals", "2026-03-10T23:59:00Z")) == ["Гель"]
+    assert await found((c["zone"], "in", [zone["В"]])) == ["крем", "Гель"]
+    assert await found((c["zone"], "in", [zone["А"], zone["Б"]])) == ["Мыло", "крем"]
+    assert await found((c["zone"], "not_in", [zone["В"]])) == ["Мыло", "Тоник", "Пенка"]
+    assert await found((c["double"], "equals", 10)) == ["Мыло", "Тоник"]
+    assert await found((c["double"], "gt", 10)) == ["Гель"]
+
+
+async def test_filter_logic_groups_and_precedence(client):
+    c, _ = await seeded(client)
+    five = (c["num"], "equals", 5)
+    flag = (c["flag"], "is", True)
+    zero = (c["num"], "equals", 0)
+    assert await names(client) == ["Мыло", "крем", "Гель", "Тоник", "Пенка"]
+    both = group(five, flag + ("and",))
+    assert await names(client, groups=[both]) == ["Мыло"]
+    either = group(five, zero + ("or",))
+    assert await names(client, groups=[either]) == ["Мыло", "крем", "Тоник"]
+    # «И» приоритетнее «ИЛИ»: zero или (five и flag).
+    mixed = group(zero, five + ("or",), flag + ("and",))
+    assert await names(client, groups=[mixed]) == ["Мыло", "крем"]
+    assert await names(client, groups=[group(five), group(zero, logic="and")]) == []
+    assert await names(client, groups=[group(five), group(zero, logic="or")]) == ["Мыло", "крем", "Тоник"]
+    assert await names(client, groups=[group(five), group(flag, logic="and")]) == ["Мыло"]
+    for groups in [
+        [group(five, flag)],
+        [group(five, flag + ("and",)), group(zero)],
+        [dict(group(five), logic="and")],
+        [group(five, zero + ("and",)), dict(group(five), logic=None)],
+    ]:
+        error(await query(client, groups=groups))
+    error(await query(client, groups=[{"logic": None, "conditions": []}]))
+    error(await query(client, groups=[group(five)] * 11))
+    error(await query(client, groups=[group(*[five] * 21)]))
+
+
+async def test_empty_values_and_invalid_conditions(client):
+    c, zone = await seeded(client)
+    assert await names(client, groups=[group((c["num"], "lt", 100))]) == ["Мыло", "крем", "Гель", "Тоник"]
+    assert await names(client, groups=[group((c["zone"], "not_in", [zone["А"]]))]) == [
+        "крем",
+        "Гель",
+        "Тоник",
+        "Пенка",
+    ]
+    assert await names(client, groups=[group((c["flag"], "is", False))]) == ["крем", "Гель"]
+    bad = [
+        (c["num"], "contains", "1"),
+        (c["num"], "gt", "1"),
+        (c["num"], "gt", 1.5),
+        (c["num"], "gt", True),
+        (c["dec"], "gt", "1"),
+        (c["flag"], "is", "true"),
+        (c["flag"], "equals", True),
+        (c["day"], "gt", "2026-02-30"),
+        (c["day"], "gt", "20260101"),
+        (c["hour"], "gt", "10:00:00"),
+        (c["moment"], "gt", "2026-01-01T10:00:00"),
+        (c["moment"], "gt", "2026-13-01T10:00:00Z"),
+        (c["moment"], "gt", 5),
+        (c["text"], "equals", 5),
+        (c["text"], "regex", "("),
+        (c["text"], "regex", "a" * 257),
+        (c["zone"], "in", []),
+        (c["zone"], "in", ["x"]),
+        (c["zone"], "in", [str(uuid4())]),
+        (c["zone"], "in", [zone["А"], zone["А"]]),
+        (c["zone"], "in", zone["А"]),
+        (c["zone"], "equals", [zone["А"]]),
+        (str(uuid4()), "equals", "a"),
+    ]
+    for item in bad:
+        error(await query(client, groups=[group(item)]))
+    error(await client.post(QUERY, json={"filter": {"groups": []}, "sort": [], "extra": 1}))
+    error(await client.post(QUERY, json={"sort": [{"column": c["num"], "direction": "up"}]}))
+
+
+async def test_sorting(client):
+    c, zone = await seeded(client)
+    name = str(UUID(int=0))
+
+    async def order(column, direction="asc", *more):
+        rules = [{"column": column, "direction": direction}, *more]
+        return await names(client, sort=rules)
+
+    assert await order(name) == ["Гель", "крем", "Мыло", "Пенка", "Тоник"]
+    assert await order(name, "desc") == ["Тоник", "Пенка", "Мыло", "крем", "Гель"]
+    # Пустые значения всегда в конце, при равных значениях порядок по UUID строки.
+    ascending = await order(c["num"])
+    assert ascending[0] == "крем" and set(ascending[1:3]) == {"Мыло", "Тоник"} and ascending[-1] == "Пенка"
+    assert (await order(c["num"], "desc"))[0] == "Гель"
+    assert (await order(c["num"], "desc"))[-1] == "Пенка"
+    assert (await order(c["dec"]))[:3] == ["Гель", "Мыло", "крем"]
+    assert (await order(c["dec"], "desc"))[:3] == ["крем", "Мыло", "Гель"]
+    assert (await order(c["flag"]))[:3] == ["крем", "Гель", "Мыло"]
+    assert (await order(c["day"], "desc"))[:3] == ["Гель", "крем", "Мыло"]
+    assert (await order(c["hour"]))[:3] == ["Мыло", "крем", "Гель"]
+    assert (await order(c["moment"], "desc"))[:3] == ["Гель", "крем", "Мыло"]
+    assert (await order(c["text"]))[:3] == ["крем", "Мыло", "Гель"]
+    assert (await order(c["zone"]))[:3] == ["Мыло", "крем", "Гель"]
+    assert (await order(c["zone"], "desc"))[:3] == ["Гель", "крем", "Мыло"]
+    doubled = await order(c["double"], "desc")
+    assert doubled[0] == "Гель" and set(doubled[1:3]) == {"Мыло", "Тоник"}
+    two = await order(c["flag"], "asc", {"column": c["dec"], "direction": "desc"})
+    assert two[:3] == ["крем", "Гель", "Мыло"]
+    filtered = await names(
+        client,
+        groups=[group((c["num"], "gte", 0))],
+        sort=[{"column": c["dec"], "direction": "desc"}],
+        limit=2,
+        offset=1,
+    )
+    assert filtered == ["Мыло", "Гель"]
+    response = await query(client, groups=[group((c["num"], "gte", 0))], limit=2, offset=1)
+    assert response.json()["total"] == 4 and (response.json()["limit"], response.json()["offset"]) == (2, 1)
+    same = {"column": c["num"], "direction": "asc"}
+    error(await query(client, sort=[same, dict(same, direction="desc")]))
+    error(await query(client, sort=[dict(same, column=str(uuid4()))]))
+    error(await query(client, sort=[dict(same, column=name)] * 2))
+    error(await client.post(QUERY, json={"sort": [same] * 6}))
+
+
+async def test_query_isolation_and_auth(client):
+    c, _ = await seeded(client)
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="https://panlab.example") as other:
+        error(await other.post(QUERY, json={}), 401)
+        other_account = dict(ACCOUNT, email="other@example.com")
+        assert (await other.post(REGISTER, json=other_account)).status_code == 200
+        await change(other, ROOT + "/rows", {"name": "Чужое"})
+        assert await names(other) == ["Чужое"]
+        error(await query(other, groups=[group((c["num"], "gt", 0))]))
+        error(await query(other, sort=[{"column": c["num"], "direction": "asc"}]))
+    assert "Чужое" not in await names(client)
+
+
+async def test_operators_exposed_per_type(client):
+    await seeded(client)
+    columns = {item["title"]: item for item in (await table(client))["columns"]}
+    assert columns["num"]["operators"] == ["gt", "gte", "lt", "lte", "equals"]
+    assert columns["flag"]["operators"] == ["is"]
+    assert columns["zone"]["operators"] == ["in", "not_in"]
+    assert columns["double"]["operators"] == ["gt", "gte", "lt", "lte", "equals"]
+    assert all(item["filterable"] and item["sortable"] for item in columns.values())

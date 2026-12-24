@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import bindparam, delete, insert, select, update
+from sqlalchemy import bindparam, delete, func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.entities import CellValue, Cosmetic
@@ -11,24 +11,27 @@ class CosmeticRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def all(self, workspace: UUID, *, limit: int | None = None) -> list[Cosmetic]:
+    async def all(self, workspace: UUID, *, limit: int | None = None, offset: int = 0) -> list[Cosmetic]:
         query = (
             select(cosmetics.c.uuid, cosmetics.c.name)
             .where(cosmetics.c.workspace_uuid == workspace)
             .order_by(cosmetics.c.uuid)
         )
-        rows = {
-            row.uuid: Cosmetic(id=row.uuid, name=row.name) for row in await self._session.execute(query.limit(limit))
-        }
+        page = await self._session.execute(query.limit(limit).offset(offset))
+        rows = {row.uuid: Cosmetic(id=row.uuid, name=row.name) for row in page}
         if not rows:
             return []
         values = select(cosmetic_values).where(cosmetic_values.c.workspace_uuid == workspace)
-        if limit is not None:
+        if limit is not None or offset:
             values = values.where(cosmetic_values.c.row_uuid.in_(rows))
         for item in await self._session.execute(values):
             if item.row_uuid in rows:
                 rows[item.row_uuid].values[item.column_uuid] = item.value
         return list(rows.values())
+
+    async def count(self, workspace: UUID) -> int:
+        query = select(func.count()).select_from(cosmetics).where(cosmetics.c.workspace_uuid == workspace)
+        return await self._session.scalar(query) or 0
 
     async def create(self, workspace: UUID, cosmetic: Cosmetic) -> None:
         await self._session.execute(

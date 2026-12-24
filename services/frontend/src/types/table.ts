@@ -1,5 +1,6 @@
 import { caseFold } from 'unicode-case-folding'
 import { z } from 'zod'
+import { filterOperator } from './tableQuery'
 
 export const fieldType = z.enum([
   'text',
@@ -66,6 +67,7 @@ const baseColumn = settings.extend({
   configurable: z.boolean(),
   filterable: z.boolean(),
   sortable: z.boolean(),
+  operators: z.array(filterOperator),
   formula: z
     .object({
       expression: z
@@ -110,5 +112,11 @@ const row = z.object({
   formula_issues: z.record(slug, formulaIssue),
 })
 export type Row = z.infer<typeof row>
-export const table = z.object({ columns: z.array(column).min(1), rows: z.array(row) })
+export const table = z.object({
+  columns: z.array(column).min(1),
+  rows: z.array(row),
+  total: z.int().nonnegative(),
+  limit: z.int().min(1).max(100),
+  offset: z.int().nonnegative(),
+})
 export type TableData = z.infer<typeof table>

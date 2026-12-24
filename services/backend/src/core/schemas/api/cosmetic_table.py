@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from core.entities import CellValue, ColumnType
+from core.entities import CellValue, ColumnType, FilterOperator
 from core.schemas.baseschema import BaseSchema
 
 from .cosmetic_column import ColumnAppearance, DictionaryOptionOutput, FormulaDraft, FormulaOutput
@@ -19,6 +19,9 @@ class TableColumn(ColumnAppearance):
     configurable: bool = Field(default=..., description="Пользователю доступны настройки колонки")
     filterable: bool = Field(default=False, description="Доступна фильтрация по колонке")
     sortable: bool = Field(default=False, description="Доступна сортировка по колонке")
+    operators: list[FilterOperator] = Field(
+        default_factory=list, description="Допустимые действия фильтра для типа колонки, пусто без фильтрации"
+    )
     options: list[DictionaryOptionOutput] | None = Field(
         default=None, description="Варианты в порядке настроек, null вне справочника"
     )
@@ -52,7 +55,10 @@ class CosmeticTable(BaseSchema):
     """Описание колонок и данные личной таблицы средств."""
 
     columns: list[TableColumn] = Field(default=..., description="Колонки в порядке отображения")
-    rows: list[TableRow] = Field(default=..., description="Строки личного пространства")
+    rows: list[TableRow] = Field(default=..., description="Строки запрошенной страницы после фильтра и сортировки")
+    total: int = Field(default=..., description="Число строк личного пространства, подходящих под фильтр")
+    limit: int = Field(default=..., description="Применённый размер страницы")
+    offset: int = Field(default=..., description="Применённое смещение страницы в подходящих строках")
     formula_context: str = Field(default=..., description="Непрозрачный отпечаток доступных источников формул")
 
 

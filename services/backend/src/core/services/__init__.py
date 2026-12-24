@@ -9,6 +9,7 @@ from .formula_service import FormulaService
 from .profile_service import ProfileService
 from .registration_service import RegistrationService
 from .session_service import SessionService
+from .table_query_service import TableQueryService
 
 __all__ = [
     "CosmeticColumnService",
@@ -22,4 +23,5 @@ __all__ = [
     "ProfileService",
     "RegistrationService",
     "SessionService",
+    "TableQueryService",
 ]

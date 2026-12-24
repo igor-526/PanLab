@@ -17,6 +17,7 @@ def test_documented_responses() -> None:
     assert set(schema["paths"]) == {
         "/health",
         "/api/cosmetics",
+        "/api/cosmetics/query",
         "/api/cosmetics/rows",
         "/api/cosmetics/rows/{row}",
         "/api/cosmetics/rows/{row}/cells/{column}",
@@ -51,7 +52,9 @@ def test_documented_responses() -> None:
             responses = operation["responses"]
             empty = path.endswith(("/refresh", "/logout", "/change-password", "/rename", "/delete", "/move"))
             empty = empty or (
-                path.startswith("/api/cosmetics") and method != "get" and not path.endswith("formula-preview")
+                path.startswith("/api/cosmetics")
+                and method != "get"
+                and not path.endswith(("formula-preview", "/query"))
             )
             success = "204" if empty or (method == "post" and path.endswith("/{article_id}")) else "200"
             expected = {success, "400"}
