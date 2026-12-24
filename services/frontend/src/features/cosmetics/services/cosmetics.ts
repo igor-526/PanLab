@@ -51,7 +51,8 @@ const cosmetics = table
       const positions = new Map(c.options?.map(({ uuid }, index) => [uuid, index]))
       return rows.every((row) => {
         const value = row.values[c.key]
-        const url = endpointRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
+        const url =
+          endpointRoot + path + '/rows/' + row.uuid + (c === first ? '' : '/cells/' + c.uuid)
         if (c.editable ? row.endpoints[c.key] !== url : Object.hasOwn(row.endpoints, c.key))
           return false
         if (row.formula_issues[c.key] && value !== null) return false
