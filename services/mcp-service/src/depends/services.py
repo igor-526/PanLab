@@ -1,8 +1,8 @@
-from core.services import ColumnService, CosmeticReadService, FormulaService, RowService, WhoamiService
+from core.services import ColumnService, CosmeticReadService, FormulaService, GuideService, RowService, WhoamiService
 
 from .auth import get_token
 from .repositories import get_backend, get_columns, get_cosmetics, get_formulas, get_rows
-from .utils import get_formula_guide
+from .utils import get_guide_files
 
 
 def get_whoami() -> WhoamiService:
@@ -22,4 +22,8 @@ def get_column_service() -> ColumnService:
 
 
 def get_formula_service() -> FormulaService:
-    return FormulaService(get_formulas(), get_cosmetics(), get_formula_guide(), get_token())
+    return FormulaService(get_formulas(), get_cosmetics(), get_token())
+
+
+def get_guide_service() -> GuideService:
+    return GuideService(get_guide_files())

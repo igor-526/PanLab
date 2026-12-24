@@ -6,6 +6,7 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
+from api.guides import build_instructions
 from api.http import TokenMiddleware
 from api.tools import register_tools
 from settings import SentrySettings, Settings
@@ -13,7 +14,7 @@ from utils.configure_sentry import configure_sentry
 
 
 def build_mcp(debug: bool = False) -> MCPServer:
-    server = MCPServer(name="PanLab", instructions="PanLab cosmetics workspace tools.", debug=debug)
+    server = MCPServer(name="PanLab", instructions=build_instructions(), debug=debug)
     register_tools(server)
 
     @server.custom_route("/health", methods=["GET"], include_in_schema=False)

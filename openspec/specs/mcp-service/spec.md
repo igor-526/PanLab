@@ -105,10 +105,10 @@ TBD - created by archiving change mcp-foundation. Update Purpose after archive.
 - **THEN** у обоих удаляющих инструментов `destructiveHint=true`, а описание ячейки содержит формат для каждого типа
 
 ### Requirement: Инструменты формул, руководство и промпты
-Сервис SHALL предоставлять `get_formula_guide`, `validate_formula` (`readOnlyHint=true`), `create_formula_column`, `update_formula`, ресурс `panlab://formulas/guide` и промпты `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`. Текст руководства MUST читаться из `docs/instructions/formulas.md`, скопированного в образ при сборке.
+Сервис SHALL предоставлять `get_formula_guide` (устаревший алиас `get_guide("formulas")`, в описании помечен «Deprecated»), `validate_formula` (`readOnlyHint=true`), `create_formula_column`, `update_formula`, ресурс `panlab://formulas/guide` и промпты `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`. Текст руководства MUST читаться из `docs/instructions/formulas.md`, скопированного в образ при сборке.
 
 #### Scenario: Руководство
-- **WHEN** клиент вызывает `get_formula_guide` или читает ресурс
+- **WHEN** клиент вызывает `get_formula_guide`, `get_guide("formulas")` или читает ресурс
 - **THEN** ответ совпадает с содержимым `formulas.md`
 
 #### Scenario: Проверка без побочных эффектов
@@ -126,8 +126,45 @@ TBD - created by archiving change mcp-foundation. Update Purpose after archive.
 
 #### Scenario: Списки
 - **WHEN** клиент вызывает `prompts/list` и `resources/list`
-- **THEN** есть три промпта (каждый ссылается на инструменты по именам), схема и руководство
+- **THEN** есть три промпта (каждый ссылается на инструменты по именам), схема, руководство формул, оглавление руководств и шаблон `panlab://guides/{topic}`
 
 #### Scenario: Авторизация
 - **WHEN** токен отсутствует или неверен
 - **THEN** изменения невозможны, а другой пользователь не видит изменений
+
+### Requirement: Основная инструкция сервера
+Сервис SHALL передавать клиенту в `instructions` основную инструкцию на английском до 25 строк. Она MUST содержать правило «UUID служебные, пользователю не показывать, объекты называть по названиям, UUID показывать только по прямой просьбе», порядок работы (`get_table_schema` первым, `get_guide()` для оглавления) и список тем руководств с условием открытия, построенный из реестра тем.
+
+#### Scenario: Инициализация
+- **WHEN** клиент вызывает `initialize`
+- **THEN** `instructions` содержит правило про UUID, упоминание `get_table_schema` и `get_guide` и строку для каждой темы реестра
+
+#### Scenario: Новая тема
+- **WHEN** в реестр добавлена тема
+- **THEN** она появляется в `instructions`, оглавлении, enum инструмента и списке ресурсов без других правок кода
+
+### Requirement: Руководства по запросу
+Сервис SHALL предоставлять инструмент `get_guide(topic)` с `readOnlyHint=true`, где `topic` — enum тем реестра. Вызов без темы MUST возвращать оглавление «тема — когда открывать». Тексты MUST читаться из файлов каталога `GUIDES_DIR`, скопированного в образ из `docs/instructions`. Сервис SHALL предоставлять ресурсы `panlab://guides` и `panlab://guides/{topic}`.
+
+#### Scenario: Оглавление
+- **WHEN** клиент вызывает `get_guide` без темы
+- **THEN** ответ перечисляет все темы реестра с условием открытия
+
+#### Scenario: Тема
+- **WHEN** клиент вызывает `get_guide` с темой `formulas` или читает `panlab://guides/formulas`
+- **THEN** ответ совпадает с `docs/instructions/formulas.md`
+
+#### Scenario: Неизвестная тема
+- **WHEN** передана тема вне реестра
+- **THEN** инструмент возвращает ошибку со списком допустимых тем
+
+#### Scenario: Недоступный файл
+- **WHEN** файл руководства отсутствует в сборке
+- **THEN** инструмент возвращает ошибку «руководство недоступно» без пути к файлу
+
+### Requirement: Правило про UUID в описаниях
+Описание `get_table_schema` и тексты промптов SHALL повторять правило не показывать UUID пользователю и отсылать к `get_guide()`.
+
+#### Scenario: Список инструментов и промптов
+- **WHEN** клиент вызывает `tools/list` и `prompts/get`
+- **THEN** описание `get_table_schema` и каждый промпт содержат правило про UUID

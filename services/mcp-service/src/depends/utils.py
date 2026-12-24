@@ -2,9 +2,9 @@ from functools import lru_cache
 
 import httpx2
 
-from core.protocols.utils import FormulaGuideProtocol
+from core.protocols.utils import GuideProtocol
 from settings import Settings
-from utils.formula_guide import FormulaGuide
+from utils.guides import GuideFiles
 
 
 @lru_cache
@@ -19,5 +19,5 @@ def get_http_client() -> httpx2.AsyncClient:
     return httpx2.AsyncClient(base_url=get_settings().backend_url.rstrip("/"), timeout=timeout)
 
 
-def get_formula_guide() -> FormulaGuideProtocol:
-    return FormulaGuide(get_settings().formulas_guide_path)
+def get_guide_files() -> GuideProtocol:
+    return GuideFiles(get_settings().guides_dir)

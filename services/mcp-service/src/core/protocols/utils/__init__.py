@@ -1,4 +1,4 @@
-from .formula_guide_protocol import FormulaGuideProtocol
+from .guide_protocol import GuideProtocol
 from .token_protocol import TokenProtocol
 
-__all__ = ["FormulaGuideProtocol", "TokenProtocol"]
+__all__ = ["GuideProtocol", "TokenProtocol"]

@@ -65,19 +65,25 @@ description: Smoke MCP-сервиса PanLab на пересобранных mak
 7. Ответьте через `mcp_call.py` на три вопроса: «сколько всего средств» (`total`), «найди средства по двум колонкам с сортировкой»,
    «что в справочнике колонки X» (`options` схемы). Ответы сверьте с данными backend.
 
+## Руководства
+
+1. `initialize` возвращает `instructions` с правилом про UUID, `get_table_schema` и `get_guide`, строка есть для каждой темы реестра.
+2. `CALL get_guide '{}'` даёт оглавление, `get_guide '{"topic":"formulas"}'` совпадает с `formulas.md`, неизвестная тема — код 1 со списком тем.
+3. Описание `get_table_schema` и тексты промптов содержат правило про UUID.
+
 ## Запись таблицы и формулы
 
 Новый пользователь и токен (ниже второй пользователь для изоляции). Все вызовы через `CALL`, сверка с `GET $BE/api/cosmetics`.
 
-1. `CALL list`: у `delete_cosmetic` и `delete_column` `destructiveHint=True`, у записывающих `readOnly=False`, у `validate_formula` и `get_formula_guide` `readOnly=True`.
-   `prompts/list` даёт `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`, `resources/list` — `panlab://schema` и `panlab://formulas/guide`.
+1. `CALL list`: у `delete_cosmetic` и `delete_column` `destructiveHint=True`, у записывающих `readOnly=False`, у `validate_formula`, `get_formula_guide` и `get_guide` `readOnly=True`.
+   `prompts/list` даёт `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`, `resources/list` — `panlab://schema`, `panlab://guides` и `panlab://formulas/guide`, `resources/templates/list` — `panlab://guides/{topic}`.
 2. Создайте колонки восьми типов (text, integer, decimal, boolean, date, time, datetime, справочник с `multiple=true` и с `multiple=false`),
    не менее 10 средств (`create_cosmetic` возвращает `uuid`), заполните ячейки `update_cosmetic_cell`. Данные совпадают с `GET /api/cosmetics`.
 3. Ошибки (код 1, данные не меняются): запись в формульную и нередактируемую колонку, неверный тип значения, чужой UUID строки и колонки,
    неверный UUID варианта.
 4. `set_dictionary_options` добавляет, переименовывает и удаляет варианты, ячейка с удалённым вариантом очищена.
    `update_column`, `reorder_columns`, `pin_column` сохраняются после повторного `GET /api/cosmetics`.
-5. `get_formula_guide` и ресурс `panlab://formulas/guide` совпадают с `docs/instructions/formulas.md`.
+5. `get_guide("formulas")`, `get_formula_guide` и ресурсы `panlab://guides/formulas`, `panlab://formulas/guide` совпадают с `docs/instructions/formulas.md`.
 6. `validate_formula` не меняет таблицу (сравните `GET` до и после), на валидной формуле даёт превью до 5 строк, на неверной (опечатка в функции,
    неизвестная колонка, несовместимые типы, деление на ноль) даёт `valid=false` и русские ошибки.
 7. `create_formula_column` с неверной формулой не создаёт колонку. Сложный сценарий: две вспомогательные обычные колонки, итоговая формула,

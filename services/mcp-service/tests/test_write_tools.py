@@ -6,10 +6,10 @@ import httpx2
 import pytest
 
 from api.formulas import GUIDE_URI
-from core.entities import ColumnType
+from core.entities import ColumnType, GuideTopic
 from core.exceptions import ClientError
 from depends import utils
-from utils.formula_guide import FormulaGuide
+from utils.guides import GuideFiles
 
 from .test_service import TOKEN, rpc, running
 from .test_service import call as post
@@ -18,7 +18,8 @@ PATH = f"/t/{TOKEN}/mcp"
 ROW = "6f1c1c1e-0000-4000-8000-000000000010"
 COLUMN = "6f1c1c1e-0000-4000-8000-000000000003"
 OPTION = "6f1c1c1e-0000-4000-8000-000000000020"
-GUIDE = Path(__file__).resolve().parents[3] / "docs" / "instructions" / "formulas.md"
+GUIDES_DIR = Path(__file__).resolve().parents[3] / "docs" / "instructions"
+GUIDE = GUIDES_DIR / "formulas.md"
 EMPTY = httpx2.Response(204)
 VALID = {"valid": True, "errors": [], "preview": [{"uuid": ROW, "name": "Гель", "value": 2}]}
 BAD = {"valid": False, "errors": ["Исходная колонка не найдена"], "preview": []}
@@ -226,7 +227,7 @@ async def test_catalog(monkeypatch) -> None:
         for name in destructive | writing:
             assert by_name[name]["annotations"]["readOnlyHint"] is False
             assert by_name[name]["annotations"]["destructiveHint"] is (name in destructive)
-        for name in ("validate_formula", "get_formula_guide"):
+        for name in ("validate_formula", "get_formula_guide", "get_guide"):
             assert by_name[name]["annotations"]["readOnlyHint"] is True
         for name in destructive:
             description = by_name[name]["description"]
@@ -238,7 +239,9 @@ async def test_catalog(monkeypatch) -> None:
         prompts = (await post(http, PATH, rpc("prompts/list"))).json()["result"]["prompts"]
         assert {p["name"] for p in prompts} == {"fill_table", "create_formula_column_with_helpers", "cleanup_columns"}
         resources = (await post(http, PATH, rpc("resources/list"))).json()["result"]["resources"]
-        assert {r["uri"] for r in resources} == {"panlab://schema", GUIDE_URI}
+        assert {r["uri"] for r in resources} == {"panlab://schema", "panlab://guides", GUIDE_URI}
+        templates = (await post(http, PATH, rpc("resources/templates/list"))).json()["result"]["resourceTemplates"]
+        assert {t["uriTemplate"] for t in templates} == {"panlab://guides/{topic}"}
 
 
 async def test_prompt_mentions_existing_tools(monkeypatch) -> None:
@@ -257,7 +260,7 @@ async def test_prompt_mentions_existing_tools(monkeypatch) -> None:
 
 async def test_guide_matches_file(monkeypatch) -> None:
     expected = GUIDE.read_text(encoding="utf-8")
-    monkeypatch.setenv("FORMULAS_GUIDE_PATH", str(GUIDE))
+    monkeypatch.setenv("GUIDES_DIR", str(GUIDES_DIR))
     utils.get_settings.cache_clear()
     async with running(monkeypatch) as http:
         try:
@@ -270,6 +273,6 @@ async def test_guide_matches_file(monkeypatch) -> None:
 
 
 def test_guide_file_errors(tmp_path) -> None:
-    assert FormulaGuide(str(GUIDE)).text() == GUIDE.read_text(encoding="utf-8")
+    assert GuideFiles(str(GUIDES_DIR)).text(GuideTopic.FORMULAS) == GUIDE.read_text(encoding="utf-8")
     with pytest.raises(ClientError, match="недоступно"):
-        FormulaGuide(str(tmp_path / "missing.md")).text()
+        GuideFiles(str(tmp_path)).text(GuideTopic.FORMULAS)

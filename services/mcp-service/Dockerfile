@@ -12,8 +12,8 @@ COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --locked --no-dev
 
 COPY src ./src
-# Руководство по формулам берётся из единственного источника и передаётся как именованный контекст сборки.
-COPY --from=docs formulas.md /app/docs/formulas.md
+# Руководства берутся из единственного источника и передаются как именованный контекст сборки.
+COPY --from=docs . /app/docs
 
 EXPOSE 8000
 COPY scripts/start.sh ./

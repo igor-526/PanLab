@@ -8,6 +8,7 @@ from core.schemas import CosmeticPage, CosmeticRow, FilterSpec, SortRule, TableS
 from depends.services import get_cosmetic_read
 
 from .errors import tool_errors
+from .guides import GUIDES_HINT, UUID_RULE
 
 NULL_UUID = "00000000-0000-0000-0000-000000000000"
 READ_ONLY = {"read_only_hint": True}
@@ -15,7 +16,7 @@ READ_ONLY = {"read_only_hint": True}
 SCHEMA_DESCRIPTION = (
     "Return the structure of the cosmetics table: every column with uuid, title, type, editable, pinned, multiple, "
     "dictionary options ({uuid, label}) and formula. Call this tool FIRST: all other tools address columns and rows "
-    f"by UUID only. The product name column has the nil UUID {NULL_UUID}."
+    f"by UUID only. The product name column has the nil UUID {NULL_UUID}. {UUID_RULE} {GUIDES_HINT}"
 )
 
 

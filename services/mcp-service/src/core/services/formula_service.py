@@ -3,27 +3,22 @@ from uuid import UUID
 from core.entities import ColumnType
 from core.exceptions import ClientError
 from core.protocols.repositories import CosmeticRepositoryProtocol, FormulaRepositoryProtocol
-from core.protocols.utils import FormulaGuideProtocol, TokenProtocol
+from core.protocols.utils import TokenProtocol
 from core.schemas import FormulaChange, FormulaValidation
 
 
 class FormulaService:
-    """Руководство, проверка, создание и изменение формул."""
+    """Проверка, создание и изменение формул."""
 
     def __init__(
         self,
         formulas: FormulaRepositoryProtocol,
         cosmetics: CosmeticRepositoryProtocol,
-        guide: FormulaGuideProtocol,
         token: TokenProtocol,
     ) -> None:
         self._formulas = formulas
         self._cosmetics = cosmetics
-        self._guide = guide
         self._token = token
-
-    def guide(self) -> str:
-        return self._guide.text()
 
     async def validate(self, expression: str, column_type: ColumnType) -> FormulaValidation:
         return await self._formulas.validate(self._token.current(), expression, column_type, None)

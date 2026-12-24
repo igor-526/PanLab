@@ -3,9 +3,9 @@ from uuid import UUID
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from core.entities import ColumnType
+from core.entities import ColumnType, GuideTopic
 from core.schemas import FormulaChange, FormulaValidation
-from depends.services import get_formula_service
+from depends.services import get_formula_service, get_guide_service
 
 from .errors import tool_errors
 from .rows import WRITE
@@ -13,8 +13,8 @@ from .rows import WRITE
 GUIDE_URI = "panlab://formulas/guide"
 
 GUIDE_DESCRIPTION = (
-    "Return the PanLab formula guide: the language (col, col_id, date, is_empty, ifelse, add_months, operators), "
-    "result types, limits and worked examples. Read it BEFORE writing a formula."
+    "Deprecated alias of get_guide with topic formulas. Return the PanLab formula guide: the language (col, col_id, "
+    "date, is_empty, ifelse, add_months, operators), result types, limits and worked examples."
 )
 
 VALIDATE_DESCRIPTION = """Check a formula draft without changing anything and return {valid, errors, preview}.
@@ -30,7 +30,7 @@ If the formula does not parse or its types do not match, nothing is created and 
 Calculation errors in single rows (for example division by zero) do not block creation and are listed in warnings.
 A formula can read only plain columns, not other formula columns. For complex logic create helper plain
 columns with create_column, fill them with update_cosmetic_cell, then reference them via col("Helper").
-Call get_formula_guide first if you are not sure about the syntax."""
+Call get_guide with topic formulas first if you are not sure about the syntax."""
 
 UPDATE_DESCRIPTION = """Change the expression of an existing formula column (the result type cannot change).
 Validates first, nothing is saved if the formula is invalid. Returns {saved, uuid: null, errors, warnings, preview}."""
@@ -44,17 +44,17 @@ def register_formula_tools(server: MCPServer) -> None:
     )
     @tool_errors
     async def get_formula_guide() -> str:
-        return get_formula_service().guide()
+        return get_guide_service().get(GuideTopic.FORMULAS)
 
     @server.resource(
         GUIDE_URI,
         name="formulas_guide",
-        description="PanLab formula guide, same text as the get_formula_guide tool.",
+        description="PanLab formula guide, same text as get_guide with topic formulas.",
         mime_type="text/markdown",
     )
     @tool_errors
     async def formulas_guide_resource() -> str:
-        return get_formula_service().guide()
+        return get_guide_service().get(GuideTopic.FORMULAS)
 
     @server.tool(
         name="validate_formula",
