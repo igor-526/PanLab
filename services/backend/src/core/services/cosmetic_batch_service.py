@@ -147,6 +147,15 @@ class CosmeticBatchService:
             raise ClientError(f"Псевдоним @{alias} уже занят")
         aliases[alias] = uuid
 
+    @classmethod
+    def _expression(cls, aliases: dict[str, UUID], expression: str) -> str:
+        """Заменяет col_id("@псевдоним") на UUID колонки, созданной ранее в пакете."""
+
+        def replace(match: re.Match[str]) -> str:
+            return f'col_id("{cls._uuid(aliases, "@" + match[1])}")'
+
+        return re.sub(r'col_id\("@([A-Za-z0-9_]{1,32})"\)', replace, expression)
+
     @staticmethod
     def _uuid(aliases: dict[str, UUID], ref: str) -> UUID:
         if ref.startswith("@"):
@@ -229,7 +238,7 @@ class CosmeticBatchService:
                         formula = IntegrationFormulaColumn(
                             title=spec.title,
                             type=spec.type,
-                            expression=spec.expression,
+                            expression=self._expression(aliases, spec.expression),
                             fill=spec.fill,
                             hint=spec.hint,
                         )
@@ -275,7 +284,9 @@ class CosmeticBatchService:
                     if revision is None:
                         current, _ = await self._editor.find(workspace, column)
                         revision = current.formula_revision or 0
-                    await self._formulas.update(workspace, column, form.expression, revision)
+                    await self._formulas.update(
+                        workspace, column, self._expression(aliases, form.expression), revision
+                    )
             case CreateRows():
                 for new_row in operation.rows:
                     row = await self._rows.create(workspace, new_row.name)

@@ -11,13 +11,13 @@
 | Метод и путь после префикса | Данные |
 | --- | --- |
 | GET без суффикса | Query `limit` (1–100, по умолчанию 50) и `offset` (от 0). Ответ 200 с `columns`, страницей `rows`, `total`, `limit`, `offset` и отпечатком `formula_context` |
-| POST /query | Тело `TableQuery` с пагинацией, фильтром и сортировкой, ответ как у GET |
+| POST /query | Тело `TableQuery` с пагинацией, фильтром, сортировкой и `totals` (итоги по всем строкам фильтра, только при фильтре), ответ как у GET с `totals` |
 | POST /rows | `{"name":"Крем"}`, от 1 до 255 символов после удаления крайних пробелов |
 | POST /rows/{row} | Новое наименование в том же формате |
 | DELETE /rows/{row} | Удалить средство и его значения |
 | POST /rows/{row}/cells/{column} | Один актуальный ключ, например `{"obem_ml":50}` |
 | GET /columns/preview | Query `name`, при изменении также `uuid`. Ответ 200, например `{"key":"obem_ml"}` |
-| POST /columns/formula-preview | Проверить формулу и получить до пяти результатов, ответ 200 |
+| POST /columns/formula-preview | Проверить формулу и получить до пяти результатов и `aggregates`, ответ 200, `dependencies` и `warnings` |
 | POST /columns | Полные настройки колонки |
 | POST /columns/{column} | Полные настройки с исходным типом |
 | POST /columns/order | `{"uuids":["…","…"]}` со всеми UUID дополнительных колонок без повторений |

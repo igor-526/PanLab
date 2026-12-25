@@ -4,7 +4,7 @@ import pytest
 
 from core.entities import CellValue, ColumnType
 from core.exceptions import ClientError
-from core.services import FormulaService
+from core.services import CompiledFormula, FormulaService
 
 NAME = UUID(int=0)
 EXPIRY = UUID(int=1)
@@ -258,3 +258,150 @@ def test_canonical_expansion_limit_and_unicode_length() -> None:
     assert len(expression) < 32768
     with pytest.raises(ClientError, match="запись с UUID"):
         FormulaService.compile(expression, ColumnType.TEXT, SOURCES)
+
+
+def _aggregate(expression: str, result: ColumnType = ColumnType.DECIMAL):
+    return FormulaService.compile(expression, result, SOURCES)
+
+
+def _fold(expression: str, values: list, result: ColumnType = ColumnType.DECIMAL):
+    formula = _aggregate(expression, result)
+    (key,) = formula.aggregates
+    return FormulaService.aggregate(key, values)
+
+
+@pytest.mark.parametrize(
+    ("expression", "values", "expected", "result"),
+    [
+        ('sum(col("Цена"))', [10, 30, None], (40, None), ColumnType.DECIMAL),
+        ('sum(col("Цена"))', [], (0, None), ColumnType.DECIMAL),
+        ('sum(col("Цена"))', [0, 0.5], (0.5, None), ColumnType.DECIMAL),
+        ('avg(col("Цена"))', [10, 30, None], (20.0, None), ColumnType.DECIMAL),
+        ('avg(col("Цена"))', [None], (None, ("empty", "Нет значений в колонке «Цена» для avg")), ColumnType.DECIMAL),
+        ('min(col("Цена"))', [3, 1, 2], (1, None), ColumnType.DECIMAL),
+        ('max(col("Цена"))', [], (None, ("empty", "Нет значений в колонке «Цена» для max")), ColumnType.DECIMAL),
+        ('count(col("Цена"))', [0, None, 5], (2, None), ColumnType.INTEGER),
+        ('count(col("Цена"))', [], (0, None), ColumnType.INTEGER),
+        ('count(col("Цвет"))', [["a", "b"], ["a"], None, []], (3, None), ColumnType.INTEGER),
+        ('count_distinct(col("Цвет"))', [["a", "b"], ["a"]], (2, None), ColumnType.INTEGER),
+        ('count_distinct(col("Наименование"))', ["А", "а", "А"], (2, None), ColumnType.INTEGER),
+        ('min(col("Наименование"))', ["б", "Б", "а"], ("Б", None), ColumnType.TEXT),
+        ('count_true(col("Отметка"))', [True, False, None, True], (2, None), ColumnType.INTEGER),
+        ('min(col("Срок годности"))', ["2027-02-01", "2026-12-31"], ("2026-12-31", None), ColumnType.DATE),
+        ('join(col("Наименование"), ", ")', ["А", None, "Б"], ("А, Б", None), ColumnType.TEXT),
+    ],
+)
+def test_aggregate_folding(expression: str, values: list, expected: tuple, result: ColumnType) -> None:
+    assert _fold(expression, values, result) == expected
+
+
+def test_aggregate_overflow_and_join_limit() -> None:
+    assert _fold('sum(col("Объём, мл"))', [2**52, 2**52], ColumnType.INTEGER)[1] is not None
+    key = _aggregate('join(col("Наименование"), "")', ColumnType.TEXT).aggregates
+    value, issue = FormulaService.aggregate(next(iter(key)), ["я" * 3000, "я" * 3000])
+    assert value is None and issue is not None and issue[0] == "error"
+
+
+def test_aggregate_in_row_formula_and_dependencies() -> None:
+    formula = _aggregate('col("Цена") / sum(col("Цена"))')
+    (key,) = formula.aggregates
+    assert formula.references == {PRICE}
+    assert formula.expression == f'col_id("{PRICE}") / sum(col_id("{PRICE}"))'
+    results = {key: (40, None)}
+    assert formula.evaluate({PRICE: 10}, results) == (0.25, None)
+    assert formula.evaluate({PRICE: None}, results) == (None, ("empty", "Не заполнена колонка «Цена»"))
+    assert formula.evaluate({PRICE: 1}, {key: (0, None)}) == (None, ("error", "Деление на ноль"))
+    assert formula.evaluate({PRICE: 1}, {key: (None, ("error", "Слишком много строк"))}) == (
+        None,
+        ("error", "Слишком много строк"),
+    )
+    assert formula.render(SOURCES) == 'col("Цена") / sum(col("Цена"))'
+    compiled = FormulaService.compile(formula.expression, ColumnType.DECIMAL, SOURCES, bound=True)
+    assert compiled.aggregates == formula.aggregates
+
+
+@pytest.mark.parametrize(
+    ("expression", "result"),
+    [
+        ('sum(col("Наименование"))', ColumnType.TEXT),
+        ('avg(col("Цвет"))', ColumnType.DECIMAL),
+        ('count_true(col("Цена"))', ColumnType.INTEGER),
+        ('count_distinct(col("Отметка"))', ColumnType.INTEGER),
+        ('min(col("Отметка"))', ColumnType.BOOLEAN),
+        ('sum(col("Цена") + 1)', ColumnType.DECIMAL),
+        ('sum(sum(col("Цена")))', ColumnType.DECIMAL),
+        ('join(col("Наименование"), col("Наименование"))', ColumnType.TEXT),
+        ('join(col("Наименование"), "12345678901234567")', ColumnType.TEXT),
+        ('sum(col("Цена"), 1)', ColumnType.DECIMAL),
+        ("sum()", ColumnType.DECIMAL),
+        ('sum(col("Цена"))', ColumnType.TEXT),
+    ],
+)
+def test_aggregate_rejects_invalid(expression: str, result: ColumnType) -> None:
+    with pytest.raises(ClientError):
+        FormulaService.compile(expression, result, SOURCES)
+
+
+def test_aggregate_type_hint_and_call_limit() -> None:
+    with pytest.raises(ClientError, match="Допустимо: числа"):
+        _aggregate('sum(col("Наименование"))', ColumnType.TEXT)
+    many = " + ".join(['sum(col("Цена"))'] * 11)
+    with pytest.raises(ClientError, match="не более 10"):
+        _aggregate(many)
+    assert len(_aggregate(" + ".join(['sum(col("Цена"))'] * 10)).aggregates) == 1
+
+
+def _compiled(expression: str, result: ColumnType, sources: dict) -> CompiledFormula:
+    return FormulaService.compile(expression, result, sources)
+
+
+def _graph(*rules: tuple[int, str, str]):
+    """Формулы A, B, ... со ссылками друг на друга по названию, uuid из 100."""
+    sources = dict(SOURCES)
+    for key, title, _ in rules:
+        sources[UUID(int=key)] = (title, ColumnType.DECIMAL)
+    items = [(UUID(int=key), title, _compiled(expr, ColumnType.DECIMAL, sources)) for key, title, expr in rules]
+    return FormulaService.plan(items)
+
+
+def test_plan_orders_dependencies_and_marks_aggregates() -> None:
+    plan = _graph((101, "B", 'col("A") * 2'), (100, "A", 'col("Цена") + 1'), (102, "C", 'col("B") / sum(col("A"))'))
+    assert list(plan.formulas) == [UUID(int=100), UUID(int=101), UUID(int=102)]
+    assert plan.aggregated == {UUID(int=102)} and plan.joined == frozenset()
+    assert plan.dependents(UUID(int=100)) == [UUID(int=101), UUID(int=102)]
+    assert plan.closure([UUID(int=101)]) == [UUID(int=100), UUID(int=101)]
+
+
+def test_plan_rejects_cycles_with_chain_of_titles() -> None:
+    with pytest.raises(ClientError, match="«A» → «B» → «A»"):
+        _graph((100, "A", 'col("B")'), (101, "B", 'col("A")'))
+    with pytest.raises(ClientError, match="«A» → «A»"):
+        _graph((100, "A", 'col("A") + 1'))
+    with pytest.raises(ClientError, match="Цикл формул"):
+        _graph((100, "A", 'sum(col("B"))'), (101, "B", 'col("A")'))
+
+
+def test_plan_limits_and_nested_aggregates() -> None:
+    rules = [(100, "F0", 'col("Цена")')] + [(100 + i, f"F{i}", f'col("F{i - 1}")') for i in range(1, 8)]
+    assert len(_graph(*rules).formulas) == 8
+    with pytest.raises(ClientError, match="длиннее 8"):
+        _graph(*rules, (108, "F8", 'col("F7")'))
+    with pytest.raises(ClientError, match="не более 50"):
+        _graph(*[(100 + i, f"G{i}", 'col("Цена")') for i in range(51)])
+    with pytest.raises(ClientError, match="зависит от агрегата"):
+        _graph((100, "A", 'sum(col("Цена"))'), (101, "B", 'max(col("A"))'))
+    with pytest.raises(ClientError, match="зависит от агрегата"):
+        _graph((100, "A", 'sum(col("Цена"))'), (101, "B", 'col("A") + 1'), (102, "C", 'max(col("B"))'))
+    text_sources = {**SOURCES, UUID(int=100): ("J", ColumnType.TEXT)}
+    joined = _compiled('join(col("Наименование"), ",")', ColumnType.TEXT, text_sources)
+    chained = _compiled('col("J")', ColumnType.TEXT, text_sources)
+    plan = FormulaService.plan([(UUID(int=100), "J", joined), (UUID(int=101), "K", chained)])
+    assert plan.joined == {UUID(int=100), UUID(int=101)}
+
+
+def test_notes_replace_default_empty_message() -> None:
+    formula = _compiled('col("Цена") + 1', ColumnType.DECIMAL, SOURCES)
+    assert formula.evaluate({PRICE: None}, None, {PRICE: "Источник «X» пуст"}) == (
+        None,
+        ("empty", "Источник «X» пуст"),
+    )

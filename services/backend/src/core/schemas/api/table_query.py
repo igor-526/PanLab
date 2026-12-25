@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, Field
@@ -58,6 +59,16 @@ class SortRule(BaseSchema):
     direction: SortDirection = Field(default=..., description="Направление: asc прямое, desc обратное")
 
 
+class TotalRule(BaseSchema):
+    """Итог колонки по строкам, подходящим под фильтр."""
+
+    model_config = ConfigDict(extra="forbid")
+    column: UUID = Field(default=..., description="UUID колонки без агрегатов в формуле")
+    function: Literal["sum", "avg", "min", "max", "count", "count_distinct", "count_true"] = Field(
+        default=..., description="Функция итога, допустимая для типа колонки"
+    )
+
+
 class TableQuery(BaseSchema):
     """Универсальный запрос к таблице: страница, фильтр и сортировка."""
 
@@ -66,4 +77,9 @@ class TableQuery(BaseSchema):
     filter: FilterSpec = Field(default_factory=FilterSpec, description="Фильтр по группам условий")
     sort: list[SortRule] = Field(
         default_factory=list, max_length=5, description="Правила сортировки по порядку без повторов колонок"
+    )
+    totals: list[TotalRule] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Итоги колонок по всем строкам фильтра, допустимы только при активном фильтре",
     )

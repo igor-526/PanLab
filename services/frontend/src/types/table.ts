@@ -112,11 +112,19 @@ const row = z.object({
   formula_issues: z.record(slug, formulaIssue),
 })
 export type Row = z.infer<typeof row>
+export const totalSchema = z.object({
+  column: z.uuid(),
+  function: z.string(),
+  value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
+  issue: formulaIssue.nullable(),
+})
+export type Total = z.infer<typeof totalSchema>
 export const table = z.object({
   columns: z.array(column).min(1),
   rows: z.array(row),
   total: z.int().nonnegative(),
   limit: z.int().min(1).max(100),
   offset: z.int().nonnegative(),
+  totals: z.array(totalSchema).default([]),
 })
 export type TableData = z.infer<typeof table>

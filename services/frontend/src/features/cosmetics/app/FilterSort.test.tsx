@@ -292,3 +292,69 @@ it('собирает условия из черновика и проверяе�
     ),
   ).toMatchObject({ ok: false })
 })
+
+it('показывает итоги только при фильтре и отправляет их вместе с условием', async () => {
+  const bodies: { totals?: unknown }[] = []
+  server.use(
+    http.get(api, () => HttpResponse.json(page(makeRows(1, 3), 3))),
+    http.post(api + '/query', async ({ request }) => {
+      bodies.push((await request.json()) as { totals?: unknown })
+      return HttpResponse.json({
+        ...page(makeRows(100, 1), 1),
+        totals: bodies.at(-1)?.totals
+          ? [{ column: volume.uuid, function: 'sum', value: 40, issue: null }]
+          : [],
+      })
+    }),
+  )
+  const user = setup()
+  await screen.findByText('Средство 1')
+  expect(screen.queryByRole('region', { name: 'Итоги по фильтру' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Фильтрация' }))
+  await user.click(screen.getByText('Добавить условие'))
+  await user.selectOptions(select('Колонка условия 1.1'), 'Наименование')
+  await user.selectOptions(select('Действие условия 1.1'), 'вхождение')
+  await user.type(select('Значение условия 1.1'), 'ген')
+  await user.click(screen.getByText('Применить'))
+  const totals = await screen.findByRole('region', { name: 'Итоги по фильтру' })
+  expect(bodies[0]?.totals).toBeUndefined()
+  await user.click(within(totals).getByRole('button', { name: 'Выбрать итоги' }))
+  const choice = within(totals).getByLabelText('Объём')
+  expect(within(choice).queryByRole('option', { name: 'Число «Да»' })).toBeNull()
+  await user.selectOptions(choice, 'Сумма')
+  expect(await within(totals).findByText('40')).toBeVisible()
+  expect(bodies.at(-1)?.totals).toEqual([{ column: volume.uuid, function: 'sum' }])
+  await user.click(screen.getByRole('button', { name: 'Сбросить фильтры и сортировку' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: 'Итоги по фильтру' })).toBeNull())
+})
+
+it('не предлагает колонку с агрегатом в условиях фильтра', async () => {
+  const share = {
+    ...volume,
+    uuid: crypto.randomUUID(),
+    key: 'share',
+    title: 'Доля',
+    type: 'decimal',
+    filterable: false,
+    operators: [],
+    formula: { expression: 'col("Объём") / sum(col("Объём"))', revision: 1 },
+  }
+  server.use(
+    http.get(api, () =>
+      HttpResponse.json({
+        ...page(
+          makeRows(1, 1).map((item) => ({ ...item, values: { ...item.values, share: null } })),
+          1,
+        ),
+        columns: [name, volume, share],
+      }),
+    ),
+  )
+  const user = setup()
+  await screen.findByText('Средство 1')
+  await user.click(screen.getByRole('button', { name: 'Фильтрация' }))
+  await user.click(screen.getByText('Добавить условие'))
+  const options = within(select('Колонка условия 1.1')).getAllByRole('option')
+  expect(options.map((option) => option.textContent)).not.toContain('Доля')
+  expect(options.map((option) => option.textContent)).toContain('Объём')
+})

@@ -14,12 +14,15 @@ from .cosmetic_column import (
 )
 from .cosmetic_table import (
     CosmeticTable,
+    FormulaAggregate,
+    FormulaDependency,
     FormulaIssue,
     FormulaPreview,
     FormulaPreviewRequest,
     FormulaPreviewRow,
     TableColumn,
     TableRow,
+    TableTotal,
 )
 from .error import ErrorResponse
 from .folder import FolderCreate, FolderInfo, FolderMove, FolderName, FolderSelection
@@ -92,6 +95,7 @@ from .table_query import (
     Pagination,
     SortRule,
     TableQuery,
+    TotalRule,
 )
 
 __all__ = [
@@ -144,6 +148,8 @@ __all__ = [
     "FormulaDraft",
     "FormulaOutput",
     "FormulaIssue",
+    "FormulaAggregate",
+    "FormulaDependency",
     "FormulaPreview",
     "FormulaPreviewRequest",
     "FormulaPreviewRow",
@@ -169,6 +175,8 @@ __all__ = [
     "Pagination",
     "SortRule",
     "TableQuery",
+    "TableTotal",
+    "TotalRule",
     "ErrorResponse",
     "IntegrationCell",
     "IntegrationColumn",

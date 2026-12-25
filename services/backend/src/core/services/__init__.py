@@ -7,7 +7,7 @@ from .cosmetic_integration_service import CosmeticIntegrationService
 from .cosmetic_service import CosmeticService
 from .cosmetic_table_service import CosmeticTableService
 from .folder_service import FolderService
-from .formula_service import FormulaService
+from .formula_service import CompiledFormula, FormulaService
 from .integration_column_service import IntegrationColumnService
 from .integration_formula_service import IntegrationFormulaService
 from .integration_token_service import IntegrationTokenService
@@ -24,6 +24,7 @@ __all__ = [
     "CosmeticService",
     "CosmeticCellService",
     "FolderService",
+    "CompiledFormula",
     "FormulaService",
     "ArticleService",
     "AuthService",

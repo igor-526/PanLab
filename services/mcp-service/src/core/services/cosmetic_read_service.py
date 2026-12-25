@@ -2,7 +2,16 @@ from uuid import UUID
 
 from core.protocols.repositories import CosmeticRepositoryProtocol
 from core.protocols.utils import TokenProtocol
-from core.schemas import CosmeticPage, CosmeticRow, FilterSpec, Pagination, SortRule, TableQuery, TableSchema
+from core.schemas import (
+    CosmeticPage,
+    CosmeticRow,
+    FilterSpec,
+    Pagination,
+    SortRule,
+    TableQuery,
+    TableSchema,
+    TotalRule,
+)
 
 
 class CosmeticReadService:
@@ -16,17 +25,26 @@ class CosmeticReadService:
         return await self._cosmetics.schema(self._token.current())
 
     async def search(
-        self, filter_spec: FilterSpec | None, sort: list[SortRule] | None, limit: int, offset: int
+        self,
+        filter_spec: FilterSpec | None,
+        sort: list[SortRule] | None,
+        limit: int,
+        offset: int,
+        totals: list[TotalRule] | None = None,
     ) -> CosmeticPage:
         query = TableQuery(
             pagination=Pagination(limit=limit, offset=offset),
             filter=filter_spec or FilterSpec(),
             sort=sort or [],
+            totals=totals or [],
         )
         result = await self._cosmetics.query(self._token.current(), query)
         reached = offset + len(result.rows)
         return CosmeticPage(
-            total=result.total, rows=result.rows, next_offset=reached if reached < result.total else None
+            total=result.total,
+            rows=result.rows,
+            totals=result.totals,
+            next_offset=reached if reached < result.total else None,
         )
 
     async def row(self, row: UUID) -> CosmeticRow:

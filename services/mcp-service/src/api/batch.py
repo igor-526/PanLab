@@ -25,7 +25,7 @@ SAFE_DESCRIPTION = (
     "Apply a list of NON-destructive operations to the table atomically: schema, dictionaries and rows in a few calls "
     "instead of one call per item. Each operation is an object with 'op':\n"
     "- create_columns {columns:[{title,type,as?,editable?,multiple?,options?:[{label}],expression?,fill?,hint?}]} "
-    "(expression makes a formula column)\n"
+    '(expression makes a formula column and may read earlier columns of the same batch as col_id("@alias"))\n'
     "- update_columns {columns:[{column,title?,editable?,multiple?,fill?,hint?}]}\n"
     "- pin_columns {columns:[{column,pinned}]}; reorder_columns {columns:[all extra column refs in order]}\n"
     "- set_options {columns:[{column,options:[{uuid?,label}]}]} (full list, omitted options are deleted)\n"

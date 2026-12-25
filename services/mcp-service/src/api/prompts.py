@@ -32,14 +32,19 @@ Steps:
 Steps:
 1. Call get_guide with topic formulas and get_table_schema (source columns are referenced by title,
    titles must be unique).
-2. A formula can read only plain columns (never another formula column), so split complex logic into helper
-   plain columns: create each with create_column and fill its values with update_cosmetic_cell
-   (for example a flag, a normalized number or a date computed by you).
+2. A formula can read plain columns and other formula columns of its row, so split complex logic into steps:
+   create intermediate formula columns first (create_formula_column) and reference them by title. Only values
+   you must supply yourself (for example a normalized number) need a plain column filled with update_cosmetic_cell.
+   For several columns at once use apply_batch and read its batch guide: formulas can refer to columns created
+   earlier in the same batch by alias.
 3. For the final formula call validate_formula and read errors and preview. Fix the expression until valid=true
    and the preview values match what you expect by hand. Check every expression this way before saving.
 4. Create the final column with create_formula_column, referencing helpers with col("Helper title").
-5. Check the result with list_cosmetics or get_cosmetic, compare it with hand-calculated values and report the formula.
-6. If the formula must change later, use update_formula. delete_column is refused for helpers the formula uses."""
+   A cycle is rejected with the chain of titles.
+5. Check the result with list_cosmetics or get_cosmetic, compare it with hand-calculated values and report
+   the formula.
+6. If the formula must change later, use update_formula. delete_column is refused for columns used by a
+   formula and lists all dependent formulas."""
 
     @server.prompt(
         name="cleanup_columns",

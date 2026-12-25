@@ -6,6 +6,7 @@ from core.entities import ColumnType
 from core.schemas.baseschema import BaseSchema
 
 from .cosmetic_column import DictionaryOptionOutput, FormulaOutput
+from .cosmetic_table import TableTotal
 
 type IntegrationCell = str | int | float | bool | DictionaryOptionOutput | list[DictionaryOptionOutput] | None
 
@@ -49,3 +50,4 @@ class IntegrationQueryResult(BaseSchema):
 
     total: int = Field(default=..., description="Число строк, подходящих под фильтр")
     rows: list[IntegrationRow] = Field(default=..., description="Строки запрошенной страницы")
+    totals: list[TableTotal] = Field(default_factory=list, description="Итоги по всем строкам фильтра, если запрошены")

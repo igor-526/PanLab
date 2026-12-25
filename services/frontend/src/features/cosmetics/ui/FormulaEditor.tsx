@@ -52,6 +52,11 @@ export function FormulaEditor({ field, issue, draft, check, insert, busy }: Prop
       >
         Справка по синтаксису (новая вкладка)
       </a>
+      <p className="text-sm text-muted-foreground">
+        Доступны функции sum, avg, min, max, count, count_distinct, count_true и join по колонке,
+        ссылки на другие формулы (ƒx) и условия. Агрегат считается по строкам фильтра и одинаков во
+        всех строках.
+      </p>
       <label className="grid gap-1">
         Формула
         <textarea
@@ -78,8 +83,9 @@ export function FormulaEditor({ field, issue, draft, check, insert, busy }: Prop
               value={source?.uuid ?? ''}
               onChange={(event) => setSelection(event.target.value)}
             >
-              {sources.map(({ uuid, title, key, type }) => (
+              {sources.map(({ uuid, title, key, type, formula }) => (
                 <option key={uuid} value={uuid}>
+                  {formula ? 'ƒx ' : ''}
                   {title} · {typeLabels[type]} · {key}
                 </option>
               ))}
@@ -130,7 +136,8 @@ export function FormulaEditor({ field, issue, draft, check, insert, busy }: Prop
             <>
               <p role="status">
                 Данные таблицы изменились. Сверьте черновик с актуальными источниками и сохранённым
-                правилом перед повторной проверкой.
+                правилом перед повторной проверкой. Правила могли измениться и у формул, на которые
+                ссылается этот черновик.
               </p>
               {draft.candidate.saved && (
                 <div>
@@ -168,6 +175,37 @@ export function FormulaEditor({ field, issue, draft, check, insert, busy }: Prop
           className="grid gap-2 rounded-lg bg-muted p-3 text-sm wrap-anywhere"
         >
           <p className="font-semibold">Предпросмотр</p>
+          {draft.data.dependencies.length > 0 && (
+            <p>
+              Зависимости:{' '}
+              {draft.data.dependencies
+                .map(({ title, formula }) => (formula ? 'ƒx ' : '') + title)
+                .join(', ')}
+            </p>
+          )}
+          {draft.data.aggregates.length > 0 && (
+            <ul className="grid gap-1 rounded-md border bg-card p-2" aria-label="Агрегаты">
+              {draft.data.aggregates.map(({ expression, value, issue }) => (
+                <li key={expression} className="grid gap-1 sm:grid-cols-2">
+                  <code className="wrap-anywhere">{expression}</code>
+                  <span className={issue?.kind === 'error' ? 'text-destructive' : ''}>
+                    {issue
+                      ? (issue.kind === 'error' ? 'Ошибка. ' : 'Пусто. ') + issue.message
+                      : formatCellValue(
+                          draft.input!.type === 'integer' ? 'integer' : 'decimal',
+                          value,
+                        )}{' '}
+                    <span className="text-muted-foreground">общее для таблицы</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {draft.data.warnings.map((warning) => (
+            <p key={warning} role="status" className="text-muted-foreground">
+              {warning}
+            </p>
+          ))}
           {draft.data.rows.length ? (
             <ul className="grid gap-2">
               {draft.data.rows.map(({ uuid, name, value, issue }) => (

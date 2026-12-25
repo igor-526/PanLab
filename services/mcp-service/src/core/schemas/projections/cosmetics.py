@@ -12,6 +12,13 @@ class Option(BaseSchema):
     label: str = Field(default=..., description="Название варианта")
 
 
+class Issue(BaseSchema):
+    """Пояснение к пустому результату или ошибке."""
+
+    kind: str = Field(default=..., description="empty для объяснимой пустоты, error для ошибки вычисления")
+    message: str = Field(default=..., description="Причина на русском языке")
+
+
 class Formula(BaseSchema):
     """Правило формульной колонки."""
 
@@ -48,11 +55,21 @@ class CosmeticRow(BaseSchema):
     )
 
 
+class Total(BaseSchema):
+    """Итог колонки по всем строкам фильтра."""
+
+    column: UUID = Field(default=..., description="UUID колонки")
+    function: str = Field(default=..., description="Функция итога")
+    value: str | int | float | bool | None = Field(default=..., description="Значение итога или null")
+    issue: Issue | None = Field(default=..., description="Причина пустоты или ошибки, null без пояснения")
+
+
 class CosmeticQueryResult(BaseSchema):
     """Ответ backend на запрос строк."""
 
     total: int = Field(default=..., description="Число подходящих строк")
     rows: list[CosmeticRow] = Field(default=..., description="Строки страницы")
+    totals: list[Total] = Field(default_factory=list, description="Итоги по всем строкам фильтра, если запрошены")
 
 
 class CosmeticPage(CosmeticQueryResult):

@@ -59,7 +59,7 @@ class CosmeticIntegrationService:
     async def query(self, workspace: UUID, query: TableQuery) -> IntegrationQueryResult:
         table = await self._table.table(workspace, query)
         rows = [self._row(row, table.columns) for row in table.rows]
-        return IntegrationQueryResult(total=table.total, rows=rows)
+        return IntegrationQueryResult(total=table.total, rows=rows, totals=table.totals)
 
     async def row(self, workspace: UUID, row: UUID) -> IntegrationRow:
         table = await self._table.row(workspace, row)

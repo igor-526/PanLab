@@ -7,7 +7,8 @@ function snapshot(table: CosmeticsTable, column?: Column) {
   const saved = table.columns.find((item) => item.uuid === column?.uuid)?.formula
   return {
     context: table.formula_context,
-    sources: table.columns.filter((item) => item.formula === null),
+    // Источниками служат обычные и формульные колонки, кроме правимой: ссылка на себя образует цикл.
+    sources: table.columns.filter((item) => item.uuid !== column?.uuid),
     saved,
   }
 }

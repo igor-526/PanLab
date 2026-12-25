@@ -4,7 +4,7 @@ import operator
 import re
 from calendar import monthrange
 from collections import Counter
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Literal
@@ -18,12 +18,38 @@ type _Issue = tuple[Literal["empty", "error"], str]
 type _Number = int | float
 type _Constant = str | int | float | bool | None
 
+MAX_AGGREGATE_ROWS = 5000
+MAX_CHAIN = 8
+MAX_FORMULAS = 50
+_MAX_AGGREGATES = 10
+_MAX_SEPARATOR = 16
+_MAX_JOIN_LENGTH = 4096
 _MAX_LENGTH = 32768
 _MAX_NODES = 256
 _MAX_DEPTH = 32
 _SYNTAX_ERROR = "Не удалось разобрать выражение формулы. Проверьте синтаксис"
 _COMPLEXITY_ERROR = "Упростите формулу: допускается не более 256 узлов и 32 уровней вложенности"
 _NUMERIC = {ColumnType.INTEGER, ColumnType.DECIMAL}
+_ORDERED = {
+    ColumnType.INTEGER,
+    ColumnType.DECIMAL,
+    ColumnType.TEXT,
+    ColumnType.DATE,
+    ColumnType.TIME,
+    ColumnType.DATETIME,
+}
+# Допустимые типы колонки для каждой функции и подсказка для сообщения об ошибке.
+_AGGREGATE_SOURCES = {
+    "sum": (_NUMERIC, "числа"),
+    "avg": (_NUMERIC, "числа"),
+    "min": (_ORDERED, "числа, текст, дата, время и дата со временем"),
+    "max": (_ORDERED, "числа, текст, дата, время и дата со временем"),
+    "count": (set(ColumnType), "любой тип"),
+    "count_distinct": (set(ColumnType) - {ColumnType.BOOLEAN}, "любой тип, кроме логического"),
+    "count_true": ({ColumnType.BOOLEAN}, "логическое значение"),
+    "join": ({ColumnType.TEXT}, "текст"),
+}
+AGGREGATES = frozenset(_AGGREGATE_SOURCES)
 _PRECEDENCE = {"==": 1, "!=": 1, "<": 1, "<=": 1, ">": 1, ">=": 1, "+": 2, "-": 2, "*": 3, "/": 3}
 _ARITHMETIC = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv}
 _COMPARISONS = {
@@ -39,6 +65,40 @@ _TOKEN = re.compile(
     r"|[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?|[a-zA-Z_][a-zA-Z_0-9]*"
     r"|==|!=|<=|>=|[<>()+,*/-]"
 )
+
+
+@dataclass(frozen=True, slots=True)
+class AggregateKey:
+    """Агрегат по колонке: определяет, какие значения и как сворачиваются."""
+
+    function: str
+    reference: UUID
+    source_type: ColumnType
+    title: str
+    separator: str | None = None
+
+    @property
+    def expression(self) -> str:
+        """Читаемая запись агрегата для ответов проверки."""
+        column = f"col({json.dumps(self.title, ensure_ascii=False)})"
+        if self.separator is None:
+            return f"{self.function}({column})"
+        return f"{self.function}({column}, {json.dumps(self.separator, ensure_ascii=False)})"
+
+
+type AggregateResult = tuple[CellValue, _Issue | None]
+
+
+def aggregate_type(function: str, source: ColumnType) -> ColumnType:
+    """Тип результата агрегата или отказ, если функция не подходит типу колонки."""
+    allowed, hint = _AGGREGATE_SOURCES[function]
+    if source not in allowed:
+        raise ClientError(f"Функция {function} не подходит для колонки типа {source}. Допустимо: {hint}")
+    if function in {"sum", "min", "max"}:
+        return source
+    if function == "avg":
+        return ColumnType.DECIMAL
+    return ColumnType.TEXT if function == "join" else ColumnType.INTEGER
 
 
 def _compatible(first: ColumnType | None, second: ColumnType | None) -> ColumnType | None:
@@ -60,6 +120,7 @@ class _Expression:
     args: tuple[_Expression, ...] = ()
     constant: _Constant = None
     reference: UUID | None = None
+    aggregate: AggregateKey | None = None
 
     @property
     def precedence(self) -> int:
@@ -205,7 +266,7 @@ class _Parser:
             return _Expression("literal", ColumnType.TEXT, constant=text)
         if token[0].isdigit():
             return self._numeric_literal(token)
-        if token not in {"col", "col_id", "date", "is_empty", "ifelse", "add_months"}:
+        if token not in {"col", "col_id", "date", "is_empty", "ifelse", "add_months"} | AGGREGATES:
             raise ClientError("В формуле указана неизвестная функция, константа или операция")
         self._require("(")
         args = []
@@ -249,9 +310,12 @@ class _Parser:
             "is_empty": (1,),
             "ifelse": (3,),
             "add_months": (2,),
+            **{name: (2,) if name == "join" else (1,) for name in AGGREGATES},
         }
         if len(args) not in lengths[function]:
             raise ClientError("Проверьте количество аргументов функции " + function)
+        if function in AGGREGATES:
+            return self._aggregate(function, args)
         if function in {"col", "col_id"}:
             if self.bound and function == "col":
                 raise ClientError("Сохранённое выражение должно ссылаться на колонки по UUID")
@@ -278,6 +342,23 @@ class _Parser:
         if args[0].type not in {None, ColumnType.DATE} or args[1].type not in {None, ColumnType.INTEGER}:
             raise ClientError("Укажите дату и целое число месяцев")
         return _Expression(function, ColumnType.DATE, args)
+
+    def _aggregate(self, function: str, args: tuple[_Expression, ...]) -> _Expression:
+        column = args[0]
+        if column.kind != "col" or column.reference is None or column.type is None:
+            raise ClientError(
+                f'Агрегат принимает одну колонку, например {function}(col("Цена")). '
+                "Выражения и вложенные агрегаты не поддерживаются"
+            )
+        result = aggregate_type(function, column.type)
+        separator = None
+        if function == "join":
+            raw = args[1].constant
+            if args[1].kind != "literal" or not isinstance(raw, str) or len(raw) > _MAX_SEPARATOR:
+                raise ClientError(f"Укажите разделитель в кавычках не длиннее {_MAX_SEPARATOR} символов")
+            separator = raw
+        key = AggregateKey(function, column.reference, column.type, self.sources[column.reference][0], separator)
+        return _Expression(function, result, args, aggregate=key)
 
     def _reference(self, function: str, strings: list[str]) -> UUID:
         if function == "col" and len(strings) == 1:
@@ -310,11 +391,24 @@ def _finite(value: _Number) -> _Number:
 
 
 def _evaluate(
-    node: _Expression, values: Mapping[UUID, CellValue], sources: _Sources
+    node: _Expression,
+    values: Mapping[UUID, CellValue],
+    sources: _Sources,
+    aggregates: Mapping[AggregateKey, AggregateResult],
+    notes: Mapping[UUID, str],
 ) -> tuple[CellValue, _Issue | None]:
+    if node.aggregate is not None:
+        if node.aggregate not in aggregates:
+            raise ClientError("Агрегат не рассчитан для этого запроса")
+        value, issue = aggregates[node.aggregate]
+        if issue is not None and issue[0] == "error":
+            raise ClientError(issue[1])
+        return value, issue
     if node.reference is not None:
         value = values.get(node.reference)
         if value is None:
+            if node.reference in notes:
+                return None, ("empty", notes[node.reference])
             return None, ("empty", f"Не заполнена колонка «{sources[node.reference][0]}»")
         return value, None
     if node.kind in {"literal", "date"}:
@@ -322,17 +416,17 @@ def _evaluate(
         if isinstance(constant, int | float) and not isinstance(constant, bool):
             return _finite(constant), None
         return constant, None
-    first, issue = _evaluate(node.args[0], values, sources)
+    first, issue = _evaluate(node.args[0], values, sources, aggregates, notes)
     if node.kind == "is_empty":
         return first is None, None
     if first is None:
         return None, issue
     if node.kind == "ifelse":
-        return _evaluate(node.args[1] if first else node.args[2], values, sources)
+        return _evaluate(node.args[1] if first else node.args[2], values, sources, aggregates, notes)
     if len(node.args) == 1:
         number = _number(first)
         return _finite(number if node.kind == "+" else -number), None
-    second, issue = _evaluate(node.args[1], values, sources)
+    second, issue = _evaluate(node.args[1], values, sources, aggregates, notes)
     if second is None:
         return None, issue
     if node.kind == "add_months":
@@ -361,6 +455,7 @@ class CompiledFormula:
 
     expression: str
     references: frozenset[UUID]
+    aggregates: frozenset[AggregateKey]
     _root: _Expression
     _result_type: ColumnType
     _sources: _Sources
@@ -369,9 +464,14 @@ class CompiledFormula:
         duplicates = {title for title, count in Counter(title for title, _ in sources.values()).items() if count > 1}
         return _render(self._root, sources, duplicates) or self.expression
 
-    def evaluate(self, values: Mapping[UUID, CellValue]) -> tuple[CellValue, _Issue | None]:
+    def evaluate(
+        self,
+        values: Mapping[UUID, CellValue],
+        aggregates: Mapping[AggregateKey, AggregateResult] | None = None,
+        notes: Mapping[UUID, str] | None = None,
+    ) -> tuple[CellValue, _Issue | None]:
         try:
-            value, issue = _evaluate(self._root, values, self._sources)
+            value, issue = _evaluate(self._root, values, self._sources, aggregates or {}, notes or {})
             if value is not None and self._result_type == ColumnType.DECIMAL:
                 value = _finite(float(_number(value)))
             return value, issue
@@ -379,6 +479,35 @@ class CompiledFormula:
             return None, ("error", exc.detail)
         except TypeError, ValueError, OverflowError:
             return None, ("error", "Не удалось вычислить формулу по исходным значениям")
+
+
+@dataclass(frozen=True, slots=True)
+class FormulaPlan:
+    """Граф формул таблицы: порядок вычисления и признаки зависимости от агрегатов."""
+
+    formulas: dict[UUID, CompiledFormula]
+    titles: dict[UUID, str]
+    aggregated: frozenset[UUID]
+    joined: frozenset[UUID]
+
+    def closure(self, references: Iterable[UUID]) -> list[UUID]:
+        """Формулы, нужные для вычисления ссылок, в порядке вычисления."""
+        needed: set[UUID] = set()
+        pending = [ref for ref in references if ref in self.formulas]
+        while pending:
+            current = pending.pop()
+            if current not in needed:
+                needed.add(current)
+                pending.extend(ref for ref in self.formulas[current].references if ref in self.formulas)
+        return [key for key in self.formulas if key in needed]
+
+    def dependents(self, column: UUID) -> list[UUID]:
+        """Формулы, которые читают колонку прямо или через другие формулы."""
+        found: set[UUID] = set()
+        for key, formula in self.formulas.items():
+            if column in formula.references or found & formula.references:
+                found.add(key)
+        return [key for key in self.formulas if key in found]
 
 
 class FormulaService:
@@ -396,6 +525,8 @@ class FormulaService:
         pending = [(root, 1)]
         count = 0
         references: set[UUID] = set()
+        aggregates: set[AggregateKey] = set()
+        calls = 0
         while pending:
             node, depth = pending.pop()
             count += 1
@@ -403,6 +534,11 @@ class FormulaService:
                 raise ClientError(_COMPLEXITY_ERROR)
             if node.reference is not None:
                 references.add(node.reference)
+            if node.aggregate is not None:
+                aggregates.add(node.aggregate)
+                calls += 1
+                if calls > _MAX_AGGREGATES:
+                    raise ClientError(f"Используйте не более {_MAX_AGGREGATES} агрегатов в одной формуле")
             pending.extend((arg, depth + 1) for arg in node.args)
         if root.type is not None and root.type != result_type:
             if not (root.type == ColumnType.INTEGER and result_type == ColumnType.DECIMAL):
@@ -411,5 +547,104 @@ class FormulaService:
         if canonical is None:
             raise ClientError(f"Сократите формулу: запись с UUID должна занимать не более {_MAX_LENGTH} символов")
         return CompiledFormula(
-            canonical, frozenset(references), root, result_type, {ref: sources[ref] for ref in references}
+            canonical,
+            frozenset(references),
+            frozenset(aggregates),
+            root,
+            result_type,
+            {ref: sources[ref] for ref in references},
+        )
+
+    @staticmethod
+    def aggregate(key: AggregateKey, values: Iterable[CellValue]) -> AggregateResult:
+        """Сворачивает значения колонки. Пустые ячейки не входят в набор, списки справочника раскрываются."""
+        items: list[CellValue] = []
+        for value in values:
+            if isinstance(value, list):
+                items.extend(value)
+            elif value is not None:
+                items.append(value)
+        function = key.function
+        if function == "count":
+            return len(items), None
+        if function == "count_true":
+            return sum(1 for item in items if item is True), None
+        if function == "count_distinct":
+            return len(set(items)), None
+        if function == "sum" and not items:
+            return 0, None
+        if not items:
+            return None, ("empty", f"Нет значений в колонке «{key.title}» для {function}")
+        try:
+            return FormulaService._fold(key, items), None
+        except ClientError as exc:
+            return None, ("error", exc.detail)
+
+    @staticmethod
+    def _fold(key: AggregateKey, items: list[CellValue]) -> CellValue:
+        if key.function == "join":
+            text = (key.separator or "").join(str(item) for item in items)
+            if len(text) > _MAX_JOIN_LENGTH:
+                raise ClientError(f"Результат join длиннее {_MAX_JOIN_LENGTH} символов. Примените фильтр")
+            return text
+        if key.function in {"min", "max"}:
+            # Строки сравниваются по кодовым точкам с учётом регистра, даты и время имеют фиксированную ширину.
+            return (min if key.function == "min" else max)(items)  # type: ignore[type-var]
+        numbers = [_number(item) for item in items]
+        total = sum(numbers)
+        if key.function == "avg":
+            return _finite(total / len(numbers))
+        return _finite(total)
+
+    @staticmethod
+    def plan(items: Sequence[tuple[UUID, str, CompiledFormula]]) -> FormulaPlan:
+        """Строит порядок вычисления и отклоняет цикл, длинную цепочку и агрегат над агрегатом."""
+        if len(items) > MAX_FORMULAS:
+            raise ClientError(f"В таблице может быть не более {MAX_FORMULAS} формул. Удалите ненужные формулы")
+        known = {key: (title, formula) for key, title, formula in items}
+        order: list[UUID] = []
+        state: dict[UUID, int] = {}
+        stack: list[UUID] = []
+
+        def visit(key: UUID) -> None:
+            if state.get(key) == 2:
+                return
+            if state.get(key) == 1:
+                cycle = stack[stack.index(key) :] + [key]
+                chain = " → ".join(f"«{known[item][0]}»" for item in cycle)
+                raise ClientError(f"Цикл формул: {chain}. Уберите одну из ссылок")
+            state[key] = 1
+            stack.append(key)
+            for ref in sorted(known[key][1].references & known.keys(), key=str):
+                visit(ref)
+            stack.pop()
+            state[key] = 2
+            order.append(key)
+
+        for key, _, _ in items:
+            visit(key)
+        depth: dict[UUID, int] = {}
+        aggregated: set[UUID] = set()
+        joined: set[UUID] = set()
+        for key in order:
+            title, formula = known[key]
+            sources = formula.references & known.keys()
+            depth[key] = 1 + max((depth[ref] for ref in sources), default=0)
+            if depth[key] > MAX_CHAIN:
+                raise ClientError(f"Цепочка формул до «{title}» длиннее {MAX_CHAIN}. Объедините промежуточные формулы")
+            for aggregate in formula.aggregates:
+                if aggregate.reference in aggregated:
+                    raise ClientError(
+                        f"Агрегат в формуле «{title}» нельзя считать по колонке «{known[aggregate.reference][0]}», "
+                        "которая сама зависит от агрегата"
+                    )
+            if formula.aggregates or sources & aggregated:
+                aggregated.add(key)
+            if any(item.function == "join" for item in formula.aggregates) or sources & joined:
+                joined.add(key)
+        return FormulaPlan(
+            {key: known[key][1] for key in order},
+            {key: known[key][0] for key in order},
+            frozenset(aggregated),
+            frozenset(joined),
         )

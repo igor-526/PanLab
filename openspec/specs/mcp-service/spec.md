@@ -105,24 +105,24 @@ TBD - created by archiving change mcp-foundation. Update Purpose after archive.
 - **THEN** у обоих удаляющих инструментов `destructiveHint=true`, а описание ячейки содержит формат для каждого типа
 
 ### Requirement: Инструменты формул, руководство и промпты
-Сервис SHALL предоставлять `get_formula_guide` (устаревший алиас `get_guide("formulas")`, в описании помечен «Deprecated»), `validate_formula` (`readOnlyHint=true`), `create_formula_column`, `update_formula`, ресурс `panlab://formulas/guide` и промпты `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`. Текст руководства MUST читаться из `docs/instructions/formulas.md`, скопированного в образ при сборке.
+Сервис SHALL предоставлять `get_formula_guide` (устаревший алиас `get_guide("formulas")`, в описании помечен «Deprecated»), `validate_formula` (`readOnlyHint=true`), `create_formula_column`, `update_formula`, ресурс `panlab://formulas/guide` и промпты `fill_table`, `create_formula_column_with_helpers`, `cleanup_columns`. Инструменты формул принимают ссылки на формульные колонки и возвращают `dependencies` и `warnings`. Руководство MUST читаться из `docs/instructions/formulas.md`.
 
 #### Scenario: Руководство
 - **WHEN** клиент вызывает `get_formula_guide`, `get_guide("formulas")` или читает ресурс
-- **THEN** ответ совпадает с содержимым `formulas.md`
+- **THEN** ответ совпадает с содержимым `formulas.md`, в нём описаны ссылки на формулы, цикл, лимиты и пакетные цепочки
 
 #### Scenario: Проверка без побочных эффектов
 - **WHEN** вызывается `validate_formula`
-- **THEN** результат содержит `valid`, ошибки на русском и превью до 5 строк, таблица до и после совпадает
+- **THEN** результат содержит `valid`, ошибки на русском, превью до 5 строк, `dependencies` и `warnings`, таблица до и после совпадает
 
 #### Scenario: Создание формульной колонки
-- **WHEN** вызывается `create_formula_column` с невалидной формулой
+- **WHEN** вызывается `create_formula_column` с невалидной формулой или циклом
 - **THEN** колонка не создаётся, ответ содержит ошибки
 - **AND** с валидной формулой возвращается `uuid` и превью
 
 #### Scenario: Сложная логика
-- **WHEN** агент создаёт две вспомогательные обычные колонки (формулы не читают другие формулы), заполняет их и создаёт итоговую формульную колонку, затем меняет исходное значение
-- **THEN** значения итоговой колонки совпадают с ожидаемыми и пересчитываются
+- **WHEN** агент создаёт формулу, затем вторую, читающую первую, и меняет исходное значение
+- **THEN** значения обеих колонок совпадают с ожидаемыми и пересчитываются
 
 #### Scenario: Списки
 - **WHEN** клиент вызывает `prompts/list` и `resources/list`
@@ -194,3 +194,26 @@ mcp-service SHALL предоставлять инструменты `apply_batch
 #### Scenario: Тема batch
 - **WHEN** клиент вызывает `get_guide("batch")`
 - **THEN** возвращается руководство, совпадающее с `docs/instructions/mcp.md`-источником темы
+
+### Requirement: Агрегаты и итоги в инструментах MCP
+`validate_formula`, `create_formula_column` и `update_formula` SHALL принимать агрегаты и возвращать `aggregates`. `search_cosmetics` SHALL принимать `totals` и возвращать их рядом со страницей, без активного фильтра — понятная ошибка. Руководство `formulas` MUST описывать функции, область, пустоты и лимит 5000 строк с проверяемыми примерами.
+
+#### Scenario: Проверка и создание
+- **WHEN** агент вызывает `validate_formula` с `col("Цена") / sum(col("Цена"))`, затем `create_formula_column`
+- **THEN** ответ содержит `aggregates` с суммой, колонка создаётся, значения совпадают с `GET /api/cosmetics`
+
+#### Scenario: Итоги по фильтру
+- **WHEN** агент вызывает `search_cosmetics` с фильтром, `limit=2` и `totals=[{цена, sum}]`
+- **THEN** `totals` содержит сумму всех подходящих строк, а не страницы
+- **AND** без фильтра ответ — ошибка с пояснением
+
+#### Scenario: Руководство
+- **WHEN** клиент вызывает `get_guide("formulas")`
+- **THEN** текст содержит раздел «Агрегаты» и совпадает с `formulas.md`
+
+### Requirement: Схема таблицы с формульными источниками
+`get_table_schema` SHALL помечать формульные колонки признаком `formula` и типом результата и перечислять их среди допустимых источников формул вместе с зависимостями.
+
+#### Scenario: Схема
+- **WHEN** агент вызывает `get_table_schema` при наличии формул
+- **THEN** формульные колонки содержат `formula=true`, `result_type` и список источников

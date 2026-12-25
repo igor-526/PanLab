@@ -55,7 +55,7 @@
 | `whoami` | Владелец токена |
 | `get_table_schema` | Колонки таблицы: `uuid`, `title`, `type`, `editable`, `pinned`, `multiple`, `options` (`{uuid, label}`), `formula`. Вызывать первым. Ресурс `panlab://schema` отдаёт те же данные |
 | `list_cosmetics(limit, offset)` | Страница строк без фильтра, `limit` 1–100 (по умолчанию 50), `offset` ≥ 0 |
-| `search_cosmetics(filter, sort, limit, offset)` | Фильтр (до 10 групп, до 20 условий) и сортировка (до 5 правил), структура как у `TableQuery` backend |
+| `search_cosmetics(filter, sort, limit, offset, totals)` | Фильтр (до 10 групп, до 20 условий) и сортировка (до 5 правил), структура как у `TableQuery` backend. `totals` (до 10 пар `{column, function}`) возвращает `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `count_true` по всем строкам фильтра, без фильтра отказ |
 | `get_cosmetic(row)` | Одна строка по UUID |
 
 Строка имеет вид `{uuid, name, cells: {<column_uuid>: значение}}`. Значение справочника — `{uuid, label}`,
@@ -126,12 +126,12 @@ time — `HH:MM`, datetime — `YYYY-MM-DDTHH:MM:00Z` (UTC), dictionary — сп
 | Инструмент | Назначение |
 | --- | --- |
 | `get_formula_guide` | Устаревший алиас `get_guide("formulas")`, ресурс `panlab://formulas/guide` отдаёт тот же текст |
-| `validate_formula(expression, type)` | Проверка без изменений (`readOnlyHint`). Ответ `{valid, errors, preview}`, превью до 5 строк. `valid=false` при ошибке разбора или типов, а также при ошибке вычисления в строке превью (например деление на ноль) |
-| `create_formula_column(title, type, expression)` | Проверяет и создаёт колонку. Ответ `{saved, uuid, errors, warnings, preview}`. При ошибке разбора колонка не создаётся. Ошибки вычисления в отдельных строках не мешают сохранению и приходят в `warnings` |
+| `validate_formula(expression, type)` | Проверка без изменений (`readOnlyHint`). Ответ `{valid, errors, preview, aggregates, dependencies, warnings}`, превью до 5 строк, `aggregates` — значения агрегатов `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `count_true`, `join` по всей таблице. `valid=false` при ошибке разбора или типов, а также при ошибке вычисления в строке превью (например деление на ноль) |
+| `create_formula_column(title, type, expression)` | Проверяет и создаёт колонку. Ответ `{saved, uuid, errors, warnings, preview, aggregates, dependencies}`, `warnings` дополняют предупреждения о зависимых формулах. При ошибке разбора колонка не создаётся. Ошибки вычисления в отдельных строках не мешают сохранению и приходят в `warnings` |
 | `update_formula(column, expression)` | Меняет выражение формульной колонки, ревизию сервис подставляет сам |
 
-Формула читает только обычные колонки,
-поэтому для сложной логики создайте вспомогательные обычные колонки, заполните их и сошлитесь на них через `col("Название")`.
+Формула читает обычные и формульные колонки своей строки и агрегаты (`sum(col("Цена"))`).
+Сложную логику собирайте цепочкой формул (до 8) через `col("Название")`, в `apply_batch` — через `col_id("@псевдоним")`.
 
 ### Руководства
 

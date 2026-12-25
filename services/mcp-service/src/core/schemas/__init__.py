@@ -20,6 +20,7 @@ from .api import (
     RowName,
     SortRule,
     TableQuery,
+    TotalRule,
 )
 from .projections import (
     BatchOperationResult,
@@ -32,6 +33,7 @@ from .projections import (
     CosmeticRow,
     CosmeticRows,
     Created,
+    Dependency,
     Done,
     Formula,
     FormulaChange,
@@ -61,6 +63,7 @@ __all__ = [
     "CosmeticQueryResult",
     "CosmeticRow",
     "Created",
+    "Dependency",
     "Done",
     "FilterCondition",
     "FilterGroup",
@@ -83,5 +86,6 @@ __all__ = [
     "SortRule",
     "TableQuery",
     "TableSchema",
+    "TotalRule",
     "Whoami",
 ]

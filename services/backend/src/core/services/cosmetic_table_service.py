@@ -1,3 +1,4 @@
+from collections.abc import Iterable, Mapping
 from uuid import UUID
 
 from core.entities import OPERATORS_BY_TYPE, CellValue, ColumnType, Cosmetic, CosmeticColumn
@@ -6,6 +7,8 @@ from core.protocols.repositories import CosmeticColumnRepositoryProtocol, Cosmet
 from core.schemas.api import (
     ColumnStyle,
     CosmeticTable,
+    FormulaAggregate,
+    FormulaDependency,
     FormulaIssue,
     FormulaOutput,
     FormulaPreview,
@@ -14,10 +17,19 @@ from core.schemas.api import (
     TableColumn,
     TableQuery,
     TableRow,
+    TableTotal,
 )
 
 from .cosmetic_column_service import CosmeticColumnService
-from .formula_service import CompiledFormula, FormulaService
+from .formula_service import (
+    MAX_AGGREGATE_ROWS,
+    AggregateKey,
+    AggregateResult,
+    CompiledFormula,
+    FormulaPlan,
+    FormulaService,
+    aggregate_type,
+)
 from .table_query_service import TableQueryService
 
 
@@ -47,23 +59,120 @@ class CosmeticTableService:
         )
 
     @staticmethod
-    def _evaluate(row: Cosmetic, formula: CompiledFormula) -> tuple[CellValue, FormulaIssue | None]:
+    def _evaluate(
+        row: Cosmetic,
+        formula: CompiledFormula,
+        aggregates: Mapping[AggregateKey, AggregateResult] | None = None,
+        known: Mapping[UUID, CellValue] | None = None,
+        notes: Mapping[UUID, str] | None = None,
+    ) -> tuple[CellValue, FormulaIssue | None]:
         values = {
             key: row.name if key == CosmeticColumnService.NAME_ID else row.values.get(key)
             for key in formula.references
         }
-        value, issue = formula.evaluate(values)
+        values.update({key: value for key, value in (known or {}).items() if key in formula.references})
+        value, issue = formula.evaluate(values, aggregates, notes)
         return value, FormulaIssue(kind=issue[0], message=issue[1]) if issue else None
 
     @classmethod
-    def _row(cls, row: Cosmetic, columns: list[CosmeticColumn], formulas: dict[UUID, CompiledFormula]) -> TableRow:
+    def _calculate(
+        cls,
+        row: Cosmetic,
+        plan: FormulaPlan,
+        aggregates: Mapping[AggregateKey, AggregateResult] | None,
+        wanted: Iterable[UUID] | None = None,
+    ) -> dict[UUID, tuple[CellValue, FormulaIssue | None]]:
+        """Формулы строки по порядку зависимостей, каждая считается один раз.
+
+        Без агрегатов пропускаются формулы, которые от них зависят: их значение появится после расчёта области.
+        """
+        done: dict[UUID, tuple[CellValue, FormulaIssue | None]] = {}
+        known: dict[UUID, CellValue] = {}
+        notes: dict[UUID, str] = {}
+        needed = set(plan.closure(wanted)) if wanted is not None else None
+        for key, formula in plan.formulas.items():
+            if (needed is not None and key not in needed) or (aggregates is None and key in plan.aggregated):
+                continue
+            value, issue = cls._evaluate(row, formula, aggregates, known, notes)
+            known[key] = value
+            if value is None and issue is not None:
+                title = plan.titles[key]
+                reason = "не рассчитан" if issue.kind == "error" else "пуст"
+                notes[key] = f"Источник «{title}» {reason}: {issue.message}"
+            done[key] = (value, issue)
+        return done
+
+    @classmethod
+    def _aggregates(
+        cls,
+        plan: FormulaPlan,
+        rows: list[Cosmetic],
+        columns: list[CosmeticColumn],
+        selected: Iterable[UUID] | None = None,
+    ) -> dict[AggregateKey, AggregateResult]:
+        """Каждый агрегат считается один раз по строкам области запроса.
+
+        Агрегат над формульной колонкой считается по её значениям, ошибка строки даёт ошибку агрегата.
+        """
+        keys = {
+            key
+            for name, formula in plan.formulas.items()
+            if selected is None or name in set(selected)
+            for key in formula.aggregates
+        }
+        if len(rows) > MAX_AGGREGATE_ROWS:
+            message = f"Агрегат недоступен: в области больше {MAX_AGGREGATE_ROWS} строк. Примените фильтр"
+            return {key: (None, ("error", message)) for key in keys}
+        by_id = {column.id: column for column in columns}
+        computed: dict[UUID, list[tuple[CellValue, FormulaIssue | None]]] = {}
+        for reference in {key.reference for key in keys if key.reference in plan.formulas}:
+            computed[reference] = [cls._calculate(row, plan, None, [reference])[reference] for row in rows]
+
+        def cell(row: Cosmetic, reference: UUID) -> CellValue:
+            if reference == CosmeticColumnService.NAME_ID:
+                return row.name
+            value = row.values.get(reference)
+            column = by_id[reference]
+            return column.validate_value(value) if column.type == ColumnType.DICTIONARY else value
+
+        result: dict[AggregateKey, AggregateResult] = {}
+        for key in keys:
+            if key.reference not in computed:
+                result[key] = FormulaService.aggregate(key, [cell(row, key.reference) for row in rows])
+                continue
+            column = computed[key.reference]
+            failed = next(
+                (
+                    (row, issue)
+                    for row, (_, issue) in zip(rows, column, strict=True)
+                    if issue and issue.kind == "error"
+                ),
+                None,
+            )
+            if failed is not None and failed[1] is not None:
+                message = f"Ошибка в строке «{failed[0].name}»: {failed[1].message}"
+                result[key] = (None, ("error", message))
+            else:
+                result[key] = FormulaService.aggregate(key, [value for value, _ in column])
+        return result
+
+    @classmethod
+    def _row(
+        cls,
+        row: Cosmetic,
+        columns: list[CosmeticColumn],
+        plan: FormulaPlan,
+        aggregates: Mapping[AggregateKey, AggregateResult] | None = None,
+    ) -> TableRow:
         path = f"/api/cosmetics/rows/{row.id}"
         values: dict[str, CellValue] = {"name": row.name}
         endpoints = {"name": path}
         issues = {}
+        computed = cls._calculate(row, plan, aggregates)
         for column in columns:
-            if formula := formulas.get(column.id):
-                values[column.key], issue = cls._evaluate(row, formula)
+            if column.id in plan.formulas:
+                value, issue = computed.get(column.id, (None, None))
+                values[column.key] = value
                 if issue is not None:
                     issues[column.key] = issue
                 continue
@@ -75,69 +184,109 @@ class CosmeticTableService:
 
     async def _layout(
         self, workspace: UUID
-    ) -> tuple[
-        list[CosmeticColumn], dict[UUID, tuple[str, ColumnType]], dict[UUID, CompiledFormula], list[TableColumn]
-    ]:
+    ) -> tuple[list[CosmeticColumn], dict[UUID, tuple[str, ColumnType]], FormulaPlan, list[TableColumn]]:
         items = await self._columns.all_for_read(workspace)
         sources = CosmeticColumnService.formula_sources(items)
-        formulas = {}
+        plan = CosmeticColumnService.formula_plan(items, sources)
         columns = [self._name()]
         for item in items:
             output = None
-            if item.formula_expression is not None and item.formula_revision is not None:
-                formula = FormulaService.compile(item.formula_expression, item.type, sources, bound=True)
-                formulas[item.id] = formula
-                output = FormulaOutput(expression=formula.render(sources), revision=item.formula_revision)
+            if item.id in plan.formulas:
+                output = FormulaOutput(
+                    expression=plan.formulas[item.id].render(sources), revision=item.formula_revision or 1
+                )
+            # Область агрегата определяет фильтр, поэтому по зависящей от него колонке фильтр недоступен.
+            aggregated = item.id in plan.aggregated
             columns.append(
                 TableColumn(
                     uuid=item.id,
                     movable=True,
                     configurable=True,
-                    filterable=True,
-                    sortable=True,
-                    operators=OPERATORS_BY_TYPE[item.type],
+                    filterable=not aggregated,
+                    sortable=item.id not in plan.joined,
+                    operators=[] if aggregated else OPERATORS_BY_TYPE[item.type],
                     formula=output,
                     **item.model_dump(exclude={"id", "position", "formula_expression", "formula_revision"}),
                 )
             )
-        return items, sources, formulas, columns
+        return items, sources, plan, columns
 
     async def columns(self, workspace: UUID) -> list[TableColumn]:
         return (await self._layout(workspace))[3]
 
     async def row(self, workspace: UUID, row: UUID) -> CosmeticTable:
         """Одна строка в том же виде, что страница таблицы: колонки и единственная строка."""
-        items, sources, formulas, columns = await self._layout(workspace)
+        items, sources, plan, columns = await self._layout(workspace)
         stored = await self._rows.one(workspace, row)
         if stored is None:
             raise ClientError("Средство не найдено")
+        aggregates = None
+        if plan.aggregated:
+            aggregates = self._aggregates(plan, await self._rows.all(workspace), items)
         return CosmeticTable(
             columns=columns,
-            rows=[self._row(stored, items, formulas)],
+            rows=[self._row(stored, items, plan, aggregates)],
             total=1,
             limit=1,
             offset=0,
             formula_context=CosmeticColumnService.formula_context(workspace, sources),
         )
 
+    @staticmethod
+    def _totals(query: TableQuery, columns: list[TableColumn], rows: list[TableRow]) -> list[TableTotal]:
+        known = {column.uuid: column for column in columns}
+        if len({(rule.column, rule.function) for rule in query.totals}) != len(query.totals):
+            raise ClientError("Итог для колонки и функции указан дважды")
+        result = []
+        for rule in query.totals:
+            column = known.get(rule.column)
+            if column is None:
+                raise ClientError("Колонка для итога не найдена. Обновите таблицу")
+            if not column.filterable:
+                raise ClientError(f"Итог недоступен для колонки «{column.title}», она зависит от агрегата")
+            key = AggregateKey(rule.function, column.uuid, column.type, column.title)
+            aggregate_type(rule.function, column.type)
+            value, issue = FormulaService.aggregate(key, [row.values.get(column.key) for row in rows])
+            output = FormulaIssue(kind=issue[0], message=issue[1]) if issue else None
+            result.append(TableTotal(column=column.uuid, function=rule.function, value=value, issue=output))
+        return result
+
     async def table(self, workspace: UUID, query: TableQuery | None = None) -> CosmeticTable:
         query = query or TableQuery()
         page = query.pagination
-        items, sources, formulas, columns = await self._layout(workspace)
+        items, sources, plan, columns = await self._layout(workspace)
         predicate = TableQueryService.predicate(query, columns)
         # Пустой список проверяет правила сортировки до чтения строк.
         TableQueryService.order(query, columns, list[TableRow](), lambda row: row.values)
-        if query.filter.groups or query.sort:
+        if query.totals and not query.filter.groups:
+            raise ClientError("Итоги доступны только при активном фильтре")
+        aggregated = bool(plan.aggregated)
+        totals: list[TableTotal] = []
+        if query.filter.groups or query.sort or aggregated:
             # Формулы не хранятся, поэтому фильтр и порядок считаются над вычисленными значениями всех строк.
-            found = [self._row(row, items, formulas) for row in await self._rows.all(workspace)]
-            found = [row for row in found if predicate(row.values)]
-            found = TableQueryService.order(query, columns, found, lambda row: row.values)
-            total = len(found)
-            rows = found[page.offset : page.offset + page.limit]
+            # Колонки, зависящие от агрегатов, на этом проходе пусты: по ним нет фильтра, они считаются по области.
+            matched = []
+            for row in await self._rows.all(workspace):
+                values = self._row(row, items, plan)
+                if predicate(values.values):
+                    matched.append((row, values))
+            totals = self._totals(query, columns, [values for _, values in matched])
+            aggregates = self._aggregates(plan, [row for row, _ in matched], items) if aggregated else None
+            total = len(matched)
+            if aggregated:
+                if not query.sort:
+                    matched = matched[page.offset : page.offset + page.limit]
+                matched = [(row, self._row(row, items, plan, aggregates)) for row, _ in matched]
+            found = [values for _, values in matched]
+            if query.sort:
+                found = TableQueryService.order(query, columns, found, lambda row: row.values)
+                rows = found[page.offset : page.offset + page.limit]
+            else:
+                rows = found if aggregated else found[page.offset : page.offset + page.limit]
         else:
             total = await self._rows.count(workspace)
             stored = await self._rows.all(workspace, limit=page.limit, offset=page.offset)
-            rows = [self._row(row, items, formulas) for row in stored]
+            rows = [self._row(row, items, plan) for row in stored]
         return CosmeticTable(
             columns=columns,
             rows=rows,
@@ -145,13 +294,46 @@ class CosmeticTableService:
             limit=page.limit,
             offset=page.offset,
             formula_context=CosmeticColumnService.formula_context(workspace, sources),
+            totals=totals,
         )
 
     async def formula_preview(self, workspace: UUID, draft: FormulaPreviewRequest) -> FormulaPreview:
         columns = await self._columns.all(workspace)
-        formula = CosmeticColumnService.compile_draft(workspace, columns, draft, draft.type, draft.column)
+        current = next((item.title for item in columns if item.id == draft.column), None)
+        formula, plan, key = CosmeticColumnService.compile_draft(
+            workspace, columns, draft, draft.type, draft.column, current or "Новая формула"
+        )
+        needed = plan.closure([key])
+        # Агрегаты и формулы-источники считаются по всей таблице, простой формуле хватает пяти строк.
+        stored = await self._rows.all(workspace, limit=None if len(needed) > 1 or formula.aggregates else 5)
+        aggregates = self._aggregates(plan, stored, columns, needed) if plan.aggregated else {}
+        calculated = [
+            self._calculate(row, plan, aggregates if key in plan.aggregated else None, needed) for row in stored
+        ]
         rows = []
-        for row in await self._rows.all(workspace, limit=5):
-            value, issue = self._evaluate(row, formula)
+        for row, values in zip(stored[:5], calculated, strict=False):
+            value, issue = values[key]
             rows.append(FormulaPreviewRow(uuid=row.id, name=row.name, value=value, issue=issue))
-        return FormulaPreview(rows=rows)
+        shown = []
+        for aggregate in sorted(formula.aggregates, key=lambda item: item.expression):
+            value, found = aggregates[aggregate]
+            output = FormulaIssue(kind=found[0], message=found[1]) if found else None
+            shown.append(FormulaAggregate(expression=aggregate.expression, value=value, issue=output))
+        titles = {source: title for source, (title, _) in CosmeticColumnService.formula_sources(columns).items()}
+        dependencies = [
+            FormulaDependency(uuid=source, title=titles[source], formula=source in plan.formulas)
+            for source in sorted(formula.references, key=lambda item: titles[item])
+        ]
+        dependencies += [
+            FormulaDependency(uuid=name, title=plan.titles[name], formula=True)
+            for name in needed
+            if name != key and name not in formula.references
+        ]
+        warnings = []
+        for name in needed:
+            if name == key:
+                continue
+            failed = sum(1 for values in calculated if getattr(values[name][1], "kind", None) == "error")
+            if failed:
+                warnings.append(f"Формула зависит от «{plan.titles[name]}», которая даёт ошибку на {failed} строках")
+        return FormulaPreview(rows=rows, aggregates=shown, dependencies=dependencies, warnings=warnings[:5])

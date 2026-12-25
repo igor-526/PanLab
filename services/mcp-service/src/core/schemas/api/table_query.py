@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from pydantic import ConfigDict, Field
@@ -58,6 +59,16 @@ class Pagination(BaseSchema):
     offset: int = Field(default=..., description="Сколько подходящих строк пропустить")
 
 
+class TotalRule(BaseSchema):
+    """Итог колонки по строкам, подходящим под фильтр."""
+
+    model_config = ConfigDict(extra="forbid")
+    column: UUID = Field(default=..., description="UUID колонки из get_table_schema, без агрегатов в формуле")
+    function: Literal["sum", "avg", "min", "max", "count", "count_distinct", "count_true"] = Field(
+        default=..., description="sum и avg для чисел, min и max для чисел, текста и дат, count_true для boolean"
+    )
+
+
 class TableQuery(BaseSchema):
     """Тело запроса строк к backend."""
 
@@ -65,3 +76,4 @@ class TableQuery(BaseSchema):
     pagination: Pagination = Field(default=..., description="Границы страницы")
     filter: FilterSpec = Field(default_factory=FilterSpec, description="Фильтр по группам условий")
     sort: list[SortRule] = Field(default_factory=list, description="Правила сортировки по порядку")
+    totals: list[TotalRule] = Field(default_factory=list, description="Итоги по всем строкам фильтра")

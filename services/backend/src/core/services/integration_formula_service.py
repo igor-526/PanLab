@@ -57,7 +57,19 @@ class IntegrationFormulaService:
         errors = [
             f"«{row.name}»: {row.issue.message}" for row in preview.rows if row.issue and row.issue.kind == "error"
         ]
-        return IntegrationFormulaValidation(valid=not errors, errors=errors, preview=preview.rows)
+        errors += [
+            f"Агрегат {item.expression}: {item.issue.message}"
+            for item in preview.aggregates
+            if item.issue and item.issue.kind == "error"
+        ]
+        return IntegrationFormulaValidation(
+            valid=not errors,
+            errors=errors,
+            preview=preview.rows,
+            aggregates=preview.aggregates,
+            dependencies=preview.dependencies,
+            warnings=preview.warnings,
+        )
 
     async def create(self, workspace: UUID, data: IntegrationFormulaColumn) -> UUID:
         style = self._editor.style

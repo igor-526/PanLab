@@ -82,7 +82,7 @@ async def test_tools_listed_read_only(monkeypatch) -> None:
             item = by_name[name]
             assert item["annotations"]["readOnlyHint"] is True and item["description"].isascii()
         filter_schema = by_name["search_cosmetics"]["inputSchema"]["properties"]
-        assert {"filter", "sort", "limit", "offset"} == set(filter_schema)
+        assert {"filter", "sort", "limit", "offset", "totals"} == set(filter_schema)
         assert "FilterGroup" in json.dumps(by_name["search_cosmetics"]["inputSchema"])
         assert "FilterOperator" in json.dumps(by_name["search_cosmetics"]["inputSchema"])
         assert (
@@ -152,6 +152,33 @@ async def test_unauthorized_and_errors(monkeypatch) -> None:
         assert denied["isError"] is True and "недействителен" in denied["content"][0]["text"]
         anonymous = await call(http, "/mcp", rpc("tools/call", {"name": "get_table_schema", "arguments": {}}))
         assert anonymous.status_code == 401
+
+
+async def test_search_sends_totals(monkeypatch) -> None:
+    async with running(monkeypatch) as http:
+        seen = []
+
+        def spy(request):
+            if request.url.path.endswith("/query"):
+                seen.append(json.loads(request.content))
+                return httpx2.Response(
+                    200,
+                    json={
+                        "total": 3,
+                        "rows": [],
+                        "totals": [{"column": NULL_UUID, "function": "count", "value": 3, "issue": None}],
+                    },
+                )
+            return backend(request)
+
+        http.state["handler"] = spy
+        arguments = {"totals": [{"column": NULL_UUID, "function": "count"}], "limit": 1}
+        page = json.loads((await tool(http, "search_cosmetics", arguments))["content"][0]["text"])
+        assert seen[0]["totals"] == [{"column": NULL_UUID, "function": "count"}]
+        assert page["totals"] == [{"column": NULL_UUID, "function": "count", "value": 3, "issue": None}]
+        bad = await tool(http, "search_cosmetics", {"totals": [{"column": NULL_UUID, "function": "median"}]})
+        assert bad["isError"] is True
+        assert "totals" in SEARCH_DESCRIPTION and "ALL rows" in SEARCH_DESCRIPTION
 
 
 async def test_repository_and_service_direct() -> None:

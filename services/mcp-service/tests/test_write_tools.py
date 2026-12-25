@@ -156,7 +156,9 @@ async def test_formula_tools(monkeypatch) -> None:
     recorder = Recorder(answers)
     async with running(monkeypatch) as http:
         http.state["handler"] = recorder
-        assert data(await tool(http, "validate_formula", {"expression": "1", "type": "integer"})) == VALID
+        assert data(await tool(http, "validate_formula", {"expression": "1", "type": "integer"})) == dict(
+            VALID, aggregates=[], dependencies=[], warnings=[]
+        )
         created = data(
             await tool(http, "create_formula_column", {"title": "Два", "type": "integer", "expression": "1"})
         )
@@ -165,8 +167,52 @@ async def test_formula_tools(monkeypatch) -> None:
         refused = data(
             await tool(http, "create_formula_column", {"title": "Два", "type": "integer", "expression": "x"})
         )
-        assert refused == {"saved": False, "uuid": None, "errors": BAD["errors"], "warnings": [], "preview": []}
+        assert refused == {
+            "saved": False,
+            "uuid": None,
+            "errors": BAD["errors"],
+            "warnings": [],
+            "preview": [],
+            "aggregates": [],
+            "dependencies": [],
+        }
     assert [path for _, path, _ in recorder.seen].count("/columns/formula") == 1
+
+
+async def test_formula_aggregates_are_passed_through(monkeypatch) -> None:
+    aggregate = {"expression": 'sum(col("Цена"))', "value": 40, "issue": None}
+    valid = dict(VALID, aggregates=[aggregate])
+    recorder = Recorder(
+        {
+            ("POST", "/formulas/validate"): httpx2.Response(200, json=valid),
+            ("POST", "/columns/formula"): httpx2.Response(200, json={"uuid": COLUMN}),
+        }
+    )
+    async with running(monkeypatch) as http:
+        http.state["handler"] = recorder
+        checked = data(await tool(http, "validate_formula", {"expression": "1", "type": "decimal"}))
+        assert checked["aggregates"] == [aggregate]
+        created = data(await tool(http, "create_formula_column", {"title": "Т", "type": "decimal", "expression": "1"}))
+        assert created["aggregates"] == [aggregate]
+
+
+async def test_formula_dependencies_and_warnings_are_passed_through(monkeypatch) -> None:
+    dependency = {"uuid": COLUMN, "title": "За мл", "formula": True}
+    valid = dict(
+        VALID, dependencies=[dependency], warnings=["Формула зависит от «За мл», которая даёт ошибку на 1 строках"]
+    )
+    recorder = Recorder(
+        {
+            ("POST", "/formulas/validate"): httpx2.Response(200, json=valid),
+            ("POST", "/columns/formula"): httpx2.Response(200, json={"uuid": COLUMN}),
+        }
+    )
+    async with running(monkeypatch) as http:
+        http.state["handler"] = recorder
+        checked = data(await tool(http, "validate_formula", {"expression": "1", "type": "decimal"}))
+        assert checked["dependencies"] == [dependency] and checked["warnings"] == valid["warnings"]
+        created = data(await tool(http, "create_formula_column", {"title": "Т", "type": "decimal", "expression": "1"}))
+        assert created["dependencies"] == [dependency] and created["warnings"] == valid["warnings"]
 
 
 async def test_formula_with_row_errors_is_saved_with_warnings(monkeypatch) -> None:

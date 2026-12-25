@@ -307,3 +307,46 @@ async def test_timeout_rolls_back(
     )
     assert result.status_code == 400 and "лимит времени" in result.json()["detail"]
     assert await total(cookie) == 0
+
+
+async def test_formula_chain_in_one_batch_by_alias(
+    api: AsyncClient, cookie: AsyncClient, headers: dict[str, str]
+) -> None:
+    ops = [
+        {"op": "create_columns", "columns": [{"title": "Объём", "type": "integer", "as": "vol"}]},
+        {
+            "op": "create_columns",
+            "columns": [
+                {"title": "Двойной", "type": "integer", "expression": 'col_id("@vol") * 2', "as": "twice"},
+            ],
+        },
+        {
+            "op": "create_columns",
+            "columns": [{"title": "Тройной", "type": "integer", "expression": 'col_id("@twice") + col_id("@vol")'}],
+        },
+        {"op": "create_rows", "rows": [{"name": "Гель", "cells": {"@vol": 5}}]},
+    ]
+    done = await batch(api, headers, ops)
+    vol, twice, triple = (done["results"][i]["created"][0] for i in range(3))
+    row = (await api.get(f"{INTEGRATION}/rows/{done['results'][3]['created'][0]}", headers=headers)).json()
+    assert row["cells"][twice] == 10 and row["cells"][triple] == 15
+    before = await total(cookie)
+    bad = ops[:1] + [
+        {"op": "create_columns", "columns": [{"title": "Х", "type": "integer", "expression": 'col_id("@nope")'}]}
+    ]
+    failed = await api.post(INTEGRATION + "/batch", json={"operations": bad}, headers=headers)
+    assert (
+        failed.status_code == 400 and "Псевдоним @nope" in failed.json()["detail"] and "#1" in failed.json()["detail"]
+    )
+    assert await total(cookie) == before
+    result = (
+        await api.post(
+            INTEGRATION + "/formulas/validate",
+            json={"expression": 'col("Тройной") + 1', "type": "integer"},
+            headers=headers,
+        )
+    ).json()
+    assert result["valid"] is True
+    assert [(d["title"], d["formula"]) for d in result["dependencies"]] == [("Тройной", True), ("Двойной", True)] or [
+        d["title"] for d in result["dependencies"]
+    ][0] == "Тройной"

@@ -14,26 +14,34 @@ GUIDE_URI = "panlab://formulas/guide"
 
 GUIDE_DESCRIPTION = (
     "Deprecated alias of get_guide with topic formulas. Return the PanLab formula guide: the language (col, col_id, "
-    "date, is_empty, ifelse, add_months, operators), result types, limits and worked examples."
+    "date, is_empty, ifelse, add_months, aggregates sum, avg, min, max, count, count_distinct, count_true, join, "
+    "operators), result types, limits and worked examples."
 )
 
-VALIDATE_DESCRIPTION = """Check a formula draft without changing anything and return {valid, errors, preview}.
+VALIDATE_DESCRIPTION = """Check a formula draft without changing anything.
+Returns {valid, errors, preview, aggregates, dependencies, warnings}.
 Columns are referenced by title with col("Title") (titles must be unique, otherwise use col("Title", "uuid")).
 type is the result type: text, integer, decimal, boolean, date, time or datetime (not dictionary).
 preview has up to 5 rows with the computed value. valid=false means the formula cannot be saved
 (errors explain why, in Russian) or the preview contains a calculation error such as division by zero.
+Aggregates (sum, avg, min, max, count, count_distinct, count_true, join) take one plain column, for example
+col("Price") / sum(col("Price")). They are computed once over all rows (rows matching the filter when the table is
+read with a filter); aggregates has {expression, value, issue} for each of them, separately from the 5 preview rows.
 Always validate every formula and look at the preview before calling create_formula_column."""
 
 CREATE_DESCRIPTION = """Validate and create a formula column in one step.
-Returns {saved, uuid, errors, warnings, preview}.
+Returns {saved, uuid, errors, warnings, preview, aggregates, dependencies}.
 If the formula does not parse or its types do not match, nothing is created and errors explains why.
 Calculation errors in single rows (for example division by zero) do not block creation and are listed in warnings.
-A formula can read only plain columns, not other formula columns. For complex logic create helper plain
-columns with create_column, fill them with update_cosmetic_cell, then reference them via col("Helper").
+A formula can read plain columns and other formula columns of its row (col("Other formula")). Chains are limited
+to 8 formulas and 50 formulas per table, a cycle (also through an aggregate) is rejected with the chain of titles.
+The answer lists dependencies (sources, then the other formulas of the chain in evaluation order). Inside apply_batch
+a formula can read a column created earlier in the same batch: col_id("@alias").
 Call get_guide with topic formulas first if you are not sure about the syntax."""
 
 UPDATE_DESCRIPTION = """Change the expression of an existing formula column (the result type cannot change).
-Validates first, nothing is saved if the formula is invalid. Returns {saved, uuid: null, errors, warnings, preview}."""
+Validates first, nothing is saved if the formula is invalid.
+Returns {saved, uuid: null, errors, warnings, preview, aggregates, dependencies}."""
 
 
 def register_formula_tools(server: MCPServer) -> None:

@@ -6,6 +6,7 @@ import {
   table,
   slug,
   formulaIssue,
+  totalSchema,
   type formulaType,
   type Settings,
   type Value,
@@ -24,7 +25,7 @@ const types = {
   time: z.iso.time({ precision: -1 }),
 }
 const cosmetics = table
-  .extend({ formula_context: z.string().min(1) })
+  .extend({ formula_context: z.string().min(1), totals: z.array(totalSchema).default([]) })
   .refine(({ columns, rows }) => {
     const first = columns[0]
     if (
@@ -72,7 +73,7 @@ const cosmetics = table
 export type CosmeticsTable = z.infer<typeof cosmetics>
 /** Без фильтра и сортировки используется простой GET, иначе универсальный запрос. */
 export function readTable(spec?: TableQuerySpec, offset = 0) {
-  if (spec && (spec.filter.groups.length || spec.sort.length))
+  if (spec && (spec.filter.groups.length || spec.sort.length || spec.totals?.length))
     return request(path + '/query', cosmetics, {
       ...spec,
       pagination: { limit: pageSize, offset },
@@ -93,7 +94,22 @@ export function previewFormula(input: FormulaInput) {
       issue: formulaIssue.nullable(),
     })
     .refine(({ value, issue }) => issue === null || value === null)
-  return request(path + '/columns/formula-preview', z.object({ rows: z.array(row).max(5) }), input)
+  const aggregate = z.object({
+    expression: z.string(),
+    value: z.union([z.string(), z.number(), z.boolean()]).nullable(),
+    issue: formulaIssue.nullable(),
+  })
+  const dependency = z.object({ uuid: z.uuid(), title: z.string(), formula: z.boolean() })
+  return request(
+    path + '/columns/formula-preview',
+    z.object({
+      rows: z.array(row).max(5),
+      aggregates: z.array(aggregate).default([]),
+      dependencies: z.array(dependency).default([]),
+      warnings: z.array(z.string()).default([]),
+    }),
+    input,
+  )
 }
 export function preview(name: string, uuid?: string) {
   const query = new URLSearchParams({ name })

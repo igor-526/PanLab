@@ -30,9 +30,24 @@ export interface SortRule {
   column: string
   direction: SortDirection
 }
+export const totalFunctions = [
+  'sum',
+  'avg',
+  'min',
+  'max',
+  'count',
+  'count_distinct',
+  'count_true',
+] as const
+export type TotalFunction = (typeof totalFunctions)[number]
+export interface TotalRule {
+  column: string
+  function: TotalFunction
+}
 export interface TableQuerySpec {
   filter: { groups: FilterGroup[] }
   sort: SortRule[]
+  totals?: TotalRule[]
 }
 export const emptySpec: TableQuerySpec = { filter: { groups: [] }, sort: [] }
 /** Размер страницы совпадает со значением по умолчанию на сервере. */

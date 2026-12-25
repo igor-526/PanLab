@@ -1,6 +1,6 @@
 [project]
 name = "panlab-backend"
-version = "0.4.2"
+version = "0.4.3"
 description = "Backend API PanLab"
 requires-python = "==3.15.3"
 dependencies = [

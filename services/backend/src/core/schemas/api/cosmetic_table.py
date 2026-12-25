@@ -51,6 +51,23 @@ class TableRow(BaseSchema):
     )
 
 
+class FormulaAggregate(BaseSchema):
+    """Значение агрегата, общее для всех строк области запроса."""
+
+    expression: str = Field(default=..., description='Читаемая запись агрегата, например sum(col("Цена"))')
+    value: CellValue = Field(default=..., description="Значение агрегата либо null при пустоте или ошибке")
+    issue: FormulaIssue | None = Field(default=..., description="Причина пустоты или ошибки, null без пояснения")
+
+
+class TableTotal(BaseSchema):
+    """Итог колонки по строкам, подходящим под фильтр."""
+
+    column: UUID = Field(default=..., description="UUID колонки итога")
+    function: str = Field(default=..., description="Функция итога")
+    value: CellValue = Field(default=..., description="Значение итога либо null при пустоте или ошибке")
+    issue: FormulaIssue | None = Field(default=..., description="Причина пустоты или ошибки, null без пояснения")
+
+
 class CosmeticTable(BaseSchema):
     """Описание колонок и данные личной таблицы средств."""
 
@@ -60,6 +77,9 @@ class CosmeticTable(BaseSchema):
     limit: int = Field(default=..., description="Применённый размер страницы")
     offset: int = Field(default=..., description="Применённое смещение страницы в подходящих строках")
     formula_context: str = Field(default=..., description="Непрозрачный отпечаток доступных источников формул")
+    totals: list[TableTotal] = Field(
+        default_factory=list, description="Запрошенные итоги по всем строкам фильтра, пусто без запроса"
+    )
 
 
 class FormulaPreviewRequest(FormulaDraft):
@@ -78,7 +98,22 @@ class FormulaPreviewRow(BaseSchema):
     issue: FormulaIssue | None = Field(default=..., description="Причина пустоты или ошибки, null без пояснения")
 
 
+class FormulaDependency(BaseSchema):
+    """Колонка, от которой зависит формула."""
+
+    uuid: UUID = Field(default=..., description="UUID колонки")
+    title: str = Field(default=..., description="Актуальное название колонки")
+    formula: bool = Field(default=..., description="Колонка сама является формулой")
+
+
 class FormulaPreview(BaseSchema):
     """До пяти примеров расчёта в порядке строк таблицы."""
 
     rows: list[FormulaPreviewRow] = Field(default=..., description="Первые строки или пустой список без данных")
+    aggregates: list[FormulaAggregate] = Field(
+        default_factory=list, description="Значения агрегатов формулы по всей таблице"
+    )
+    dependencies: list[FormulaDependency] = Field(
+        default_factory=list, description="Прямые источники, затем остальные формулы цепочки в порядке вычисления"
+    )
+    warnings: list[str] = Field(default_factory=list, description="Предупреждения о зависимых формулах, до пяти")

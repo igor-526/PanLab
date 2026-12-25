@@ -140,7 +140,7 @@ async def test_single_row_and_errors(api: AsyncClient, other: AsyncClient, fille
         result = await api.get(f"{INTEGRATION}/rows/{path}", headers=stranger)
         assert result.status_code == 400 and isinstance(result.json()["detail"], str)
     own = (await other.post(INTEGRATION + "/query", json={}, headers=stranger)).json()
-    assert own == {"total": 0, "rows": []}
+    assert own == {"total": 0, "rows": [], "totals": []}
     foreign = {"filter": {"groups": [{"conditions": [{"column": str(uuid4()), "operator": "equals", "value": "x"}]}]}}
     bad_limit = {"pagination": {"limit": 101}}
     wrong_operator = {
@@ -159,3 +159,17 @@ def test_openapi() -> None:
             if method != "delete" and not (path == "/rows/{row}" and method == "post"):
                 assert set(operation["responses"]) <= {"200", "400", "401"}
             assert operation["tags"] == ["Интеграции"]
+
+
+async def test_validate_reports_aggregates(api: AsyncClient, cookie: AsyncClient, filled: dict[str, str]) -> None:
+    headers = {"X-Integration-Token": filled["X-Integration-Token"]}
+    body = {"expression": 'sum(col("Объём"))', "type": "integer"}
+    result = (await api.post(INTEGRATION + "/formulas/validate", json=body, headers=headers)).json()
+    assert result["valid"] is True
+    assert [(a["expression"], a["issue"]) for a in result["aggregates"]] == [('sum(col("Объём"))', None)]
+    bad = dict(body, expression='sum(col("Наименование"))')
+    result = (await api.post(INTEGRATION + "/formulas/validate", json=bad, headers=headers)).json()
+    assert result["valid"] is False and "Допустимо" in result["errors"][0]
+    query = {"filter": {"groups": []}, "totals": [{"column": filled["volume"], "function": "sum"}]}
+    response = await api.post(INTEGRATION + "/query", json=query, headers=headers)
+    assert response.status_code == 400 and "активном фильтре" in response.json()["detail"]

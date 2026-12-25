@@ -1,17 +1,19 @@
+import time
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
 from httpx2 import ASGITransport, AsyncClient
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.exc import IntegrityError
 
 import main
-from models import cosmetic_columns, cosmetic_values
+from models import cosmetic_columns, cosmetic_values, cosmetics
 from repositories.cosmetic_column_repository import CosmeticColumnRepository
 from repositories.cosmetic_repository import CosmeticRepository
 
 ROOT = "/api/cosmetics"
+NAME_UUID = "00000000-0000-0000-0000-000000000000"
 REGISTER = "/api/auth/register"
 ACCOUNT = dict(email="care@example.com", password="test-password", first_name="Иван", last_name="Иванов")
 STYLE = dict(hint="", align="left", bold=False, italic=False, underline=False)
@@ -61,6 +63,7 @@ async def test_row_and_system_column(client):
     assert isinstance(initial["formula_context"], str) and initial["formula_context"]
     assert initial == {
         "formula_context": initial["formula_context"],
+        "totals": [],
         "rows": [],
         "total": 0,
         "limit": 50,
@@ -426,12 +429,15 @@ async def test_formula_static_validation_and_preview_without_rows(client):
     error(await formula_preview(client, context, "2", column=str(uuid4()), revision=1))
     error(await client.post(route, json=dict(formula_settings("2", context), editable=True)))
     assert (await formula_preview(client, context, 'ifelse(is_empty(col("Наименование")), 0, 42)')).json() == {
-        "rows": []
+        "rows": [],
+        "aggregates": [],
+        "dependencies": [{"uuid": NAME_UUID, "title": "Наименование", "formula": False}],
+        "warnings": [],
     }
     assert await table(client) == initial
     await change(client, route, formula_settings("42", context))
     result = await table(client)
-    assert result["formula_context"] == context
+    assert result["formula_context"] != context
     assert result["columns"][1]["formula"] == {"expression": "42", "revision": 1}
     assert result["columns"][1]["editable"] is False
 
@@ -516,6 +522,7 @@ async def test_formula_binding_follows_rename_and_order_but_draft_context_is_che
     formula = (await table(client))["columns"][-1]
     form_route = f"{route}/{formula['uuid']}"
     first_route = f"{route}/{first['uuid']}"
+    context = (await table(client))["formula_context"]
     await change(client, f"{route}/order", {"uuids": [formula["uuid"], second["uuid"], first["uuid"]]})
     await change(client, first_route + "/pin", {"pinned": True})
     assert (await table(client))["formula_context"] == context
@@ -553,6 +560,7 @@ async def test_formula_revision_validation_and_workspace_isolation(client):
     await change(client, route, formula_settings('col("Цена")', context))
     formula = (await table(client))["columns"][-1]
     form_route = f"{route}/{formula['uuid']}"
+    context = (await table(client))["formula_context"]
     error(await client.post(form_route, json=SETTINGS))
     error(await client.post(f"{route}/{source['uuid']}", json=formula_settings("2", context, revision=1)))
     error(await formula_preview(client, context, "2", column=source["uuid"], revision=1))
@@ -565,7 +573,8 @@ async def test_formula_revision_validation_and_workspace_isolation(client):
         error(await formula_preview(client, context, "7", column=formula["uuid"], revision=revision))
         error(await client.post(form_route, json=formula_settings("7", context, revision=revision)))
     error(await client.post(form_route, json=formula_settings('"ошибка"', context, revision=2)))
-    assert (await formula_preview(client, context, "8", column=formula["uuid"], revision=2)).json() == {"rows": []}
+    checked = await formula_preview(client, context, "8", column=formula["uuid"], revision=2)
+    assert checked.json()["rows"] == [] and checked.json()["aggregates"] == []
     assert await table(client) == saved
 
     assert (await client.post(REGISTER, json=dict(ACCOUNT, email="formula-isolation@example.com"))).status_code == 200
@@ -602,7 +611,7 @@ async def test_formula_editor_round_trip_after_long_source_title(client):
     assert expression == f'col_id("{source["uuid"]}")'
     context = current["formula_context"]
     draft = await formula_preview(client, context, expression, column=formula["uuid"], revision=1)
-    assert draft.status_code == 200 and draft.json() == {"rows": []}
+    assert draft.status_code == 200 and draft.json()["rows"] == []
     await change(client, f"{route}/{formula['uuid']}", formula_settings(expression, context, revision=1))
     assert (await table(client))["columns"][-1]["formula"] == {"expression": expression, "revision": 2}
 
@@ -885,3 +894,231 @@ async def test_operators_exposed_per_type(client):
     assert columns["zone"]["operators"] == ["in", "not_in"]
     assert columns["double"]["operators"] == ["gt", "gte", "lt", "lte", "equals"]
     assert all(item["filterable"] and item["sortable"] for item in columns.values())
+
+
+async def aggregate_table(client):
+    route = ROOT + "/columns"
+    await change(client, route, dict(SETTINGS, title="Цена", type="decimal"))
+    for i in range(4):
+        await change(client, ROOT + "/rows", {"name": f"Крем {i}"})
+    state = await table(client)
+    key = state["columns"][1]["key"]
+    for row, price in zip(state["rows"], [10, 30, None, 60], strict=True):
+        if price is not None:
+            await change(client, row["endpoints"][key], {key: price})
+    context = state["formula_context"]
+    await change(
+        client, route, formula_settings('col("Цена") / sum(col("Цена"))', context, result="decimal", title="Доля")
+    )
+    return key
+
+
+def one_condition(operator, value, column):
+    condition = {"logic": None, "column": column, "operator": operator, "value": value}
+    return {"filter": {"groups": [{"logic": None, "conditions": [condition]}]}}
+
+
+async def run_query(client, body):
+    response = await client.post(ROOT + "/query", json=body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_aggregate_scope_follows_filter_not_page_or_sort(client):
+    key = await aggregate_table(client)
+    state = await table(client)
+    share = state["columns"][-1]
+    assert share["filterable"] is False and share["sortable"] is True and share["operators"] == []
+    values = [r["values"][share["key"]] for r in state["rows"]]
+    assert values[:2] == [0.1, 0.3] and values[2] is None and values[3] == 0.6
+    assert state["rows"][2]["formula_issues"][share["key"]]["kind"] == "empty"
+    descending = [{"column": share["uuid"], "direction": "desc"}]
+    first = await run_query(client, {"pagination": {"limit": 1}, "sort": descending})
+    assert first["rows"][0]["values"][share["key"]] == 0.6 and first["total"] == 4
+    last = await run_query(client, {"pagination": {"limit": 1, "offset": 3}, "sort": descending})
+    assert last["rows"][0]["values"][share["key"]] is None
+    price = state["columns"][1]["uuid"]
+    filtered = await run_query(client, one_condition("lte", 30, price))
+    assert filtered["total"] == 2
+    assert [r["values"][share["key"]] for r in filtered["rows"]] == [0.25, 0.75]
+    detail = error(await client.post(ROOT + "/query", json=one_condition("gt", 0, share["uuid"])))
+    assert "Колонка для фильтра" in detail
+    await change(client, state["rows"][0]["endpoints"][key], {key: 100})
+    assert (await table(client))["rows"][0]["values"][share["key"]] == 100 / 190
+
+
+async def test_totals_require_filter_and_cover_all_rows(client):
+    await aggregate_table(client)
+    state = await table(client)
+    price = state["columns"][1]["uuid"]
+    share = state["columns"][-1]["uuid"]
+    body = dict(one_condition("gte", 10, price), pagination={"limit": 1})
+    sums = {"column": price, "function": "sum"}
+    count = {"column": price, "function": "count"}
+    avg = {"column": price, "function": "avg"}
+    result = await run_query(client, dict(body, totals=[sums, count, avg]))
+    assert result["total"] == 3 and len(result["rows"]) == 1
+    assert [(t["function"], t["value"]) for t in result["totals"]] == [("sum", 100), ("count", 3), ("avg", 100 / 3)]
+    empty = await run_query(client, dict(one_condition("gt", 1000, price), totals=[sums, avg]))
+    assert [(t["value"], t["issue"]["kind"] if t["issue"] else None) for t in empty["totals"]] == [
+        (0, None),
+        (None, "empty"),
+    ]
+    assert "только при активном фильтре" in error(await client.post(ROOT + "/query", json={"totals": [sums]}))
+    assert (await run_query(client, body))["totals"] == []
+    for bad in (
+        [{"column": share, "function": "sum"}],
+        [{"column": price, "function": "count_true"}],
+        [{"column": str(uuid4()), "function": "sum"}],
+        [sums, sums],
+    ):
+        error(await client.post(ROOT + "/query", json=dict(body, totals=bad)))
+
+
+async def test_aggregate_preview_and_dependency(client):
+    await aggregate_table(client)
+    state = await table(client)
+    context = state["formula_context"]
+    result = await formula_preview(client, context, 'sum(col("Цена"))', type="decimal")
+    assert result.status_code == 200
+    data = result.json()
+    assert data["aggregates"] == [{"expression": 'sum(col("Цена"))', "value": 100, "issue": None}]
+    assert len(data["rows"]) == 4 and all(r["value"] == 100 for r in data["rows"])
+    assert (await formula_preview(client, context, "1")).json()["aggregates"] == []
+    error(await formula_preview(client, context, 'sum(col("Наименование"))', type="decimal"))
+    assert await table(client) == state
+    assert "Доля" in error(await client.delete(ROOT + f"/columns/{state['columns'][1]['uuid']}"))
+
+
+async def test_aggregate_read_is_fast_on_1000_rows(client, db):
+    route = ROOT + "/columns"
+    await change(client, route, dict(SETTINGS, title="Цена", type="decimal"))
+    await change(client, ROOT + "/rows", {"name": "Первое"})
+    context = (await table(client))["formula_context"]
+    async with db.begin() as conn:
+        workspace = (await conn.execute(select(cosmetics.c.workspace_uuid))).scalar_one()
+        await conn.execute(
+            insert(cosmetics),
+            [{"workspace_uuid": workspace, "uuid": uuid4(), "name": f"Строка {i}"} for i in range(999)],
+        )
+    for index, expression in enumerate(['sum(col("Цена"))', 'count(col("Цена"))', 'max(col("Цена"))']):
+        await change(client, route, formula_settings(expression, context, result="decimal", title=f"А{index}"))
+        context = (await table(client))["formula_context"]
+    started = time.perf_counter()
+    result = await client.post(ROOT + "/query", json={"pagination": {"limit": 100}})
+    elapsed = time.perf_counter() - started
+    assert result.status_code == 200 and result.json()["total"] == 1000
+    # Порог из design.md (1,5 с) с запасом для тестовой СУБД, точное измерение выполняется в smoke.
+    assert elapsed < 1.5, elapsed
+
+
+async def formula_chain(client):
+    """Цена, объём и цепочка формул: цена за мл, затем «дороже среднего»."""
+    route = ROOT + "/columns"
+    for title in ["Цена", "Объём"]:
+        await change(client, route, dict(SETTINGS, title=title, type="decimal"))
+    for i in range(4):
+        await change(client, ROOT + "/rows", {"name": f"Крем {i}"})
+    state = await table(client)
+    price, volume = (c["key"] for c in state["columns"][1:])
+    data = [(100, 50), (300, 100), (None, 10), (90, 0)]
+    for row, (p, v) in zip(state["rows"], data, strict=True):
+        if p is not None:
+            await change(client, row["endpoints"][price], {price: p})
+        await change(client, row["endpoints"][volume], {volume: v})
+    context = (await table(client))["formula_context"]
+    await change(
+        client, route, formula_settings('col("Цена") / col("Объём")', context, result="decimal", title="За мл")
+    )
+    context = (await table(client))["formula_context"]
+    expression = 'col("За мл") > avg(col("За мл"))'
+    await change(client, route, formula_settings(expression, context, result="boolean", title="Дороже"))
+    return (await table(client)), route
+
+
+async def test_formula_reads_other_formula_and_propagates_empty_and_error(client):
+    state, _ = await formula_chain(client)
+    per_ml, above = state["columns"][-2:]
+    assert [c["title"] for c in state["columns"][-2:]] == ["За мл", "Дороже"]
+    values = [(r["values"][per_ml["key"]], r["values"][above["key"]]) for r in state["rows"]]
+    # Ошибка деления в одной строке даёт ошибку агрегата по «За мл», поэтому «Дороже» нигде не считается.
+    assert values == [(2.0, None), (3.0, None), (None, None), (None, None)]
+    issues = [r["formula_issues"] for r in state["rows"]]
+    assert issues[0][above["key"]]["message"].startswith("Ошибка в строке «Крем 3»")
+    assert issues[2][per_ml["key"]]["kind"] == "empty"
+    assert issues[3][per_ml["key"]]["message"] == "Деление на ноль"
+    assert above["filterable"] is False and above["sortable"] is True and per_ml["filterable"] is True
+    condition = {"logic": None, "column": per_ml["uuid"], "operator": "gt", "value": 2.5}
+    found = await client.post(
+        ROOT + "/query", json={"filter": {"groups": [{"logic": None, "conditions": [condition]}]}}
+    )
+    assert [r["values"]["name"] for r in found.json()["rows"]] == ["Крем 1"]
+    await change(client, ROOT + f"/rows/{state['rows'][3]['uuid']}")
+    state = await table(client)
+    values = [(r["values"][per_ml["key"]], r["values"][above["key"]]) for r in state["rows"]]
+    assert values == [(2.0, False), (3.0, True), (None, None)]
+    assert "«За мл» пуст" in state["rows"][2]["formula_issues"][above["key"]]["message"]
+    price = state["columns"][1]["key"]
+    await change(client, state["rows"][0]["endpoints"][price], {price: 1000})
+    after = await table(client)
+    assert after["rows"][0]["values"][per_ml["key"]] == 20.0 and after["rows"][0]["values"][above["key"]] is True
+
+
+async def test_formula_cycle_chain_limit_and_delete_dependants(client):
+    state, route = await formula_chain(client)
+    per_ml, above = state["columns"][-2:]
+    context = state["formula_context"]
+    cycle = formula_settings('col("Дороже")', context, result="boolean", title="За мл", revision=1)
+    cycle["type"] = "decimal"
+    detail = error(
+        await client.post(
+            f"{route}/{per_ml['uuid']}",
+            json=dict(cycle, formula=dict(expression='ifelse(col("Дороже"), 1, 2)', context=context, revision=1)),
+        )
+    )
+    assert detail.startswith("Цикл формул: «За мл» → «Дороже» → «За мл»")
+    preview_cycle = error(
+        await formula_preview(
+            client, context, 'ifelse(col("Дороже"), 1, 2)', type="decimal", column=per_ml["uuid"], revision=1
+        )
+    )
+    assert preview_cycle.startswith("Цикл формул: «За мл» → «Дороже» → «За мл»")
+    own = error(
+        await client.post(
+            f"{route}/{per_ml['uuid']}",
+            json=dict(cycle, type="decimal", formula=dict(expression='col("За мл")', context=context, revision=1)),
+        )
+    )
+    assert "Цикл формул: «За мл» → «За мл»" in own
+    assert await table(client) == state
+    assert "«Дороже»" in error(await client.delete(f"{route}/{per_ml['uuid']}"))
+    price_error = error(await client.delete(f"{route}/{state['columns'][1]['uuid']}"))
+    assert "«За мл»" in price_error and "«Дороже»" in price_error
+    nested = error(await formula_preview(client, context, 'sum(col("Дороже"))', type="integer"))
+    assert "Допустимо" in nested
+    over = await formula_preview(client, context, 'avg(col("Дороже"))', type="decimal")
+    assert over.status_code == 400
+    preview = await formula_preview(client, context, 'col("За мл") * 2', type="decimal")
+    data = preview.json()
+    assert [d["title"] for d in data["dependencies"]] == ["За мл"]
+    assert data["rows"][0]["value"] == 4.0
+    assert any("«За мл»" in w and "1 строках" in w for w in data["warnings"])
+    await change(client, f"{route}/{above['uuid']}")
+    await change(client, f"{route}/{per_ml['uuid']}")
+
+
+async def test_aggregate_over_formula_column_and_nested_aggregate(client):
+    state, route = await formula_chain(client)
+    context = state["formula_context"]
+    result = await formula_preview(client, context, 'max(col("За мл"))', type="decimal")
+    assert result.status_code == 200
+    assert result.json()["aggregates"][0]["issue"]["message"].startswith("Ошибка в строке")
+    await change(client, ROOT + f"/rows/{state['rows'][3]['uuid']}")
+    state = await table(client)
+    context = state["formula_context"]
+    ok = await formula_preview(client, context, 'max(col("За мл"))', type="decimal")
+    assert ok.json()["aggregates"] == [{"expression": 'max(col("За мл"))', "value": 3.0, "issue": None}]
+    await change(client, route, formula_settings('max(col("За мл"))', context, result="decimal", title="Макс"))
+    context = (await table(client))["formula_context"]
+    detail = error(await formula_preview(client, context, 'sum(col("Макс"))', type="decimal"))
+    assert "зависит от агрегата" in detail or "Агрегат" in detail

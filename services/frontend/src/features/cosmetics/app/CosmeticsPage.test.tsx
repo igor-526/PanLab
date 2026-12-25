@@ -577,3 +577,78 @@ it('форматирует результат и отличает ошибку �
   await user.click(result)
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 })
+
+it('показывает агрегаты и зависимости предпросмотра и источники с ƒx', async () => {
+  const source = {
+    ...formulaColumn,
+    uuid: crypto.randomUUID(),
+    key: 'za_ml',
+    title: 'За мл',
+    type: 'decimal',
+    editable: false,
+    formula: { expression: 'col("Цена") / col("Объём")', revision: 1 },
+  }
+  const preview = vi.fn(async () =>
+    HttpResponse.json({
+      rows: [],
+      aggregates: [{ expression: 'sum(col("Цена"))', value: 100, issue: null }],
+      dependencies: [{ uuid: source.uuid, title: 'За мл', formula: true }],
+      warnings: ['Формула зависит от «За мл», которая даёт ошибку на 1 строках'],
+    }),
+  )
+  server.use(
+    http.get(api, () => HttpResponse.json({ ...data, columns: [name, source], rows: [] })),
+    http.get(api + '/columns/preview', () => HttpResponse.json({ key: 'dorozhe' })),
+    http.post(api + '/columns/formula-preview', preview),
+  )
+  const user = setup()
+  await user.click(await screen.findByRole('button', { name: 'Добавить колонку' }))
+  const dialog = within(screen.getByRole('dialog'))
+  await user.selectOptions(dialog.getByLabelText('Способ заполнения'), 'formula')
+  await user.type(dialog.getByLabelText('Название'), 'Дороже')
+  await user.click(dialog.getByText('Источники формулы'))
+  expect(dialog.getByRole('option', { name: /ƒx\s*За мл/ })).toBeInTheDocument()
+  await user.type(dialog.getByRole('textbox', { name: 'Формула' }), 'sum(col("Цена"))')
+  await user.click(dialog.getByRole('button', { name: 'Проверить' }))
+  const aggregates = await dialog.findByRole('list', { name: 'Агрегаты' })
+  expect(within(aggregates).getByText('sum(col("Цена"))')).toBeVisible()
+  expect(within(aggregates).getByText(/общее для таблицы/)).toBeVisible()
+  expect(dialog.getByText(/Зависимости:\s*ƒx За мл/)).toBeVisible()
+  expect(dialog.getByText(/даёт ошибку на 1 строках/)).toBeVisible()
+})
+
+it('показывает ошибку удаления с перечнем зависимых формул', async () => {
+  const column = { ...formulaColumn, key: 'cena', title: 'Цена', formula: null, editable: true }
+  const rows = [{ ...row, values: { ...row.values, cena: null } }]
+  server.use(
+    http.get(api, () =>
+      HttpResponse.json({
+        ...data,
+        columns: [name, { ...column, type: 'decimal' }],
+        rows: rows.map((item) => ({
+          ...item,
+          endpoints: {
+            ...item.endpoints,
+            cena: '/api/cosmetics/rows/' + uuid + '/cells/' + column.uuid,
+          },
+        })),
+      }),
+    ),
+    http.delete(api + '/columns/' + column.uuid, () =>
+      HttpResponse.json(
+        {
+          detail:
+            'Колонка используется в формулах «За мл», «Дороже». Сначала измените или удалите эти формулы',
+        },
+        { status: 400 },
+      ),
+    ),
+  )
+  const user = setup()
+  await user.click(await screen.findByRole('button', { name: 'Меню колонки Цена' }))
+  await user.click(screen.getByRole('menuitem', { name: 'Удалить колонку' }))
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Удалить' }))
+  expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(
+    '«За мл», «Дороже»',
+  )
+})

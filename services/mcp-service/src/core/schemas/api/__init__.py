@@ -1,5 +1,14 @@
 from .batch import BatchBody, RowIdsBody
-from .table_query import FilterCondition, FilterGroup, FilterSpec, FilterValue, Pagination, SortRule, TableQuery
+from .table_query import (
+    FilterCondition,
+    FilterGroup,
+    FilterSpec,
+    FilterValue,
+    Pagination,
+    SortRule,
+    TableQuery,
+    TotalRule,
+)
 from .write import (
     CellInput,
     CellWrite,
@@ -37,4 +46,5 @@ __all__ = [
     "RowName",
     "SortRule",
     "TableQuery",
+    "TotalRule",
 ]

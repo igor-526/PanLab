@@ -6,7 +6,7 @@ from core.entities import CellValue, ColumnType
 from core.schemas.baseschema import BaseSchema
 
 from .cosmetic_column import DictionaryOptionInput, DictionaryOptionOutput
-from .cosmetic_table import FormulaPreviewRow
+from .cosmetic_table import FormulaAggregate, FormulaDependency, FormulaPreviewRow
 
 
 class IntegrationCreated(BaseSchema):
@@ -81,6 +81,13 @@ class IntegrationFormulaValidation(BaseSchema):
     valid: bool = Field(default=..., description="Формулу можно сохранить и ошибок вычисления в примерах нет")
     errors: list[str] = Field(default=..., description="Причины отказа на русском языке, пусто при valid")
     preview: list[FormulaPreviewRow] = Field(default=..., description="До пяти строк результата, пусто при ошибке")
+    aggregates: list[FormulaAggregate] = Field(
+        default_factory=list, description="Значения агрегатов формулы по всей таблице"
+    )
+    dependencies: list[FormulaDependency] = Field(
+        default_factory=list, description="Источники формулы, затем остальные формулы цепочки по порядку вычисления"
+    )
+    warnings: list[str] = Field(default_factory=list, description="Предупреждения о зависимых формулах")
 
 
 class IntegrationFormulaColumn(BaseSchema):

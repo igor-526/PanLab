@@ -30,7 +30,15 @@ class FormulaService:
         if not check.valid and not check.preview:
             return FormulaChange(saved=False, uuid=None, errors=check.errors, warnings=[], preview=[])
         created = await self._formulas.create(token, title, column_type, expression)
-        return FormulaChange(saved=True, uuid=created.uuid, errors=[], warnings=check.errors, preview=check.preview)
+        return FormulaChange(
+            saved=True,
+            uuid=created.uuid,
+            errors=[],
+            warnings=check.errors + check.warnings,
+            preview=check.preview,
+            aggregates=check.aggregates,
+            dependencies=check.dependencies,
+        )
 
     async def update(self, column: UUID, expression: str) -> FormulaChange:
         token = self._token.current()
@@ -44,4 +52,12 @@ class FormulaService:
         if not check.valid and not check.preview:
             return FormulaChange(saved=False, uuid=None, errors=check.errors, warnings=[], preview=[])
         await self._formulas.update(token, column, expression, current.formula.revision)
-        return FormulaChange(saved=True, uuid=None, errors=[], warnings=check.errors, preview=check.preview)
+        return FormulaChange(
+            saved=True,
+            uuid=None,
+            errors=[],
+            warnings=check.errors + check.warnings,
+            preview=check.preview,
+            aggregates=check.aggregates,
+            dependencies=check.dependencies,
+        )

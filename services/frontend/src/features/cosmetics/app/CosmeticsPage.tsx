@@ -14,11 +14,18 @@ import { IconButton } from '@/ui/primitives/IconButton'
 import { DataTable, Action } from '@/ui/table/DataTable'
 import { useNearEnd } from '@/hooks/useNearEnd'
 import { buildFilter, buildSort, newGroup } from '@/lib/tableQuery'
-import { emptySpec, type GroupDraft, type SortDraft, type TableQuerySpec } from '@/types/tableQuery'
+import {
+  emptySpec,
+  type GroupDraft,
+  type SortDraft,
+  type TableQuerySpec,
+  type TotalRule,
+} from '@/types/tableQuery'
 import { useCosmetics } from '../hooks/useCosmetics'
 import { SheetDialog, type Operation } from '../ui/SheetDialog'
 import { FilterDrawer } from '../ui/FilterDrawer'
 import { SortDrawer } from '../ui/SortDrawer'
+import { TotalsRow } from '../ui/TotalsRow'
 import type { Command } from '../services/cosmetics'
 
 // Первая группа создаётся пустой, условия добавляет пользователь.
@@ -32,7 +39,12 @@ export function CosmeticsPage() {
   const [sortDraft, setSortDraft] = useState<SortDraft[]>([])
   const [drawer, setDrawer] = useState<'filter' | 'sort'>()
   const [drawerError, setDrawerError] = useState<string>()
-  const { query, data, change } = useCosmetics(applied)
+  const [totalRules, setTotalRules] = useState<TotalRule[]>([])
+  // Итоги нужны серверу только при фильтре: без него запрос их отклоняет.
+  const filtered = applied.filter.groups.length > 0
+  const { query, data, change } = useCosmetics(
+    filtered && totalRules.length ? { ...applied, totals: totalRules } : applied,
+  )
   const refresh = () => void query.refetch()
   const more = useNearEnd<HTMLDivElement>(
     () => void query.fetchNextPage(),
@@ -64,6 +76,7 @@ export function CosmeticsPage() {
   }
   function reset() {
     setApplied(emptySpec)
+    setTotalRules([])
     setFilterDraft([firstGroup()])
     setSortDraft([])
   }
@@ -184,6 +197,14 @@ export function CosmeticsPage() {
               })
             }}
           />
+          {filtered && (
+            <TotalsRow
+              columns={data.columns}
+              totals={data.totals}
+              rules={totalRules}
+              change={setTotalRules}
+            />
+          )}
           <div ref={more} aria-hidden className="h-px" />
           {query.isFetchingNextPage && <p role="status">Загрузка следующих средств…</p>}
           {!data.rows.length && (
