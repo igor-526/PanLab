@@ -47,8 +47,9 @@ def register_column_tools(server: MCPServer) -> None:
         editable: bool = True,
         multiple: bool | None = None,
         options: list[OptionInput] | None = None,
+        workspace_uuid: UUID | None = None,
     ) -> Created:
-        return await get_column_service().create(title, type, editable, multiple, options)
+        return await get_column_service(workspace_uuid).create(title, type, editable, multiple, options)
 
     @server.tool(
         name="update_column",
@@ -56,8 +57,8 @@ def register_column_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Update column", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def update_column(column: UUID, changes: ColumnChanges) -> Done:
-        return await get_column_service().update(column, changes)
+    async def update_column(column: UUID, changes: ColumnChanges, workspace_uuid: UUID | None = None) -> Done:
+        return await get_column_service(workspace_uuid).update(column, changes)
 
     @server.tool(
         name="delete_column",
@@ -65,8 +66,8 @@ def register_column_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Delete column", read_only_hint=False, destructive_hint=True),
     )
     @tool_errors
-    async def delete_column(column: UUID) -> Done:
-        return await get_column_service().delete(column)
+    async def delete_column(column: UUID, workspace_uuid: UUID | None = None) -> Done:
+        return await get_column_service(workspace_uuid).delete(column)
 
     @server.tool(
         name="reorder_columns",
@@ -77,8 +78,8 @@ def register_column_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Reorder columns", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def reorder_columns(uuids: list[UUID]) -> Done:
-        return await get_column_service().reorder(uuids)
+    async def reorder_columns(uuids: list[UUID], workspace_uuid: UUID | None = None) -> Done:
+        return await get_column_service(workspace_uuid).reorder(uuids)
 
     @server.tool(
         name="pin_column",
@@ -86,8 +87,8 @@ def register_column_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Pin column", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def pin_column(column: UUID, pinned: bool) -> Done:
-        return await get_column_service().pin(column, pinned)
+    async def pin_column(column: UUID, pinned: bool, workspace_uuid: UUID | None = None) -> Done:
+        return await get_column_service(workspace_uuid).pin(column, pinned)
 
     @server.tool(
         name="set_dictionary_options",
@@ -95,5 +96,7 @@ def register_column_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Set dictionary options", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def set_dictionary_options(column: UUID, options: list[OptionInput]) -> OptionList:
-        return await get_column_service().set_options(column, options)
+    async def set_dictionary_options(
+        column: UUID, options: list[OptionInput], workspace_uuid: UUID | None = None
+    ) -> OptionList:
+        return await get_column_service(workspace_uuid).set_options(column, options)

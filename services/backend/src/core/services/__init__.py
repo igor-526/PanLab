@@ -15,8 +15,10 @@ from .profile_service import ProfileService
 from .registration_service import RegistrationService
 from .session_service import SessionService
 from .table_query_service import TableQueryService
+from .workspace_service import WorkspaceService
 
 __all__ = [
+    "WorkspaceService",
     "CosmeticBatchService",
     "CosmeticColumnService",
     "CosmeticIntegrationService",

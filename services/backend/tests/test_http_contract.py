@@ -35,7 +35,13 @@ def test_documented_responses() -> None:
         "/api/auth/refresh",
         "/api/auth/logout",
         "/api/auth/integration-token",
+        "/api/workspaces",
+        "/api/workspaces/{workspace_id}",
+        "/api/workspaces/{workspace_id}/primary",
         "/api/integrations/me",
+        "/api/integrations/workspaces",
+        "/api/integrations/workspaces/{workspace_id}",
+        "/api/integrations/workspaces/{workspace_id}/primary",
         "/api/integrations/cosmetics/schema",
         "/api/integrations/cosmetics/query",
         "/api/integrations/cosmetics/rows",
@@ -69,6 +75,11 @@ def test_documented_responses() -> None:
         for method, operation in methods.items():
             responses = operation["responses"]
             empty = path.endswith(("/refresh", "/logout", "/change-password", "/rename", "/delete", "/move"))
+            if "/workspaces" in path:
+                empty = method == "delete" or path.endswith("/primary")
+            if "/cosmetics" in path:
+                workspace = next(item for item in operation["parameters"] if item["name"] == "workspace_uuid")
+                assert workspace["in"] == "query" and workspace["required"] is False
             empty = empty or (
                 path.startswith("/api/cosmetics")
                 and method != "get"
@@ -91,9 +102,9 @@ def test_documented_responses() -> None:
                 else "200"
             )
             expected = {success, "400"}
-            if path.startswith(("/api/knowledge/", "/api/cosmetics", "/api/integrations")) or path.endswith(
-                ("/login", "/me", "/change-password", "/refresh", "/integration-token")
-            ):
+            if path.startswith(
+                ("/api/knowledge/", "/api/cosmetics", "/api/integrations", "/api/workspaces")
+            ) or path.endswith(("/login", "/me", "/change-password", "/refresh", "/integration-token")):
                 expected.add("401")
             assert set(responses) == expected, path
             if success == "204":

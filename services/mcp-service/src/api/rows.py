@@ -42,8 +42,8 @@ def register_row_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Create cosmetic", **WRITE),
     )
     @tool_errors
-    async def create_cosmetic(name: str) -> Created:
-        return await get_row_service().create(name)
+    async def create_cosmetic(name: str, workspace_uuid: UUID | None = None) -> Created:
+        return await get_row_service(workspace_uuid).create(name)
 
     @server.tool(
         name="rename_cosmetic",
@@ -51,8 +51,8 @@ def register_row_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Rename cosmetic", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def rename_cosmetic(row: UUID, name: str) -> Done:
-        return await get_row_service().rename(row, name)
+    async def rename_cosmetic(row: UUID, name: str, workspace_uuid: UUID | None = None) -> Done:
+        return await get_row_service(workspace_uuid).rename(row, name)
 
     @server.tool(
         name="update_cosmetic_cell",
@@ -60,8 +60,10 @@ def register_row_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Update cell", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def update_cosmetic_cell(row: UUID, column: UUID, value: CellInput) -> Done:
-        return await get_row_service().write_cell(row, column, value)
+    async def update_cosmetic_cell(
+        row: UUID, column: UUID, value: CellInput, workspace_uuid: UUID | None = None
+    ) -> Done:
+        return await get_row_service(workspace_uuid).write_cell(row, column, value)
 
     @server.tool(
         name="delete_cosmetic",
@@ -69,5 +71,5 @@ def register_row_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Delete cosmetic", read_only_hint=False, destructive_hint=True),
     )
     @tool_errors
-    async def delete_cosmetic(row: UUID) -> Done:
-        return await get_row_service().delete(row)
+    async def delete_cosmetic(row: UUID, workspace_uuid: UUID | None = None) -> Done:
+        return await get_row_service(workspace_uuid).delete(row)

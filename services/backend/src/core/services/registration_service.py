@@ -37,7 +37,8 @@ class RegistrationService:
             middle_name=ProfileService.name(data.middle_name) if data.middle_name is not None else None,
             password_hash=await self._passwords.hash(data.password),
         )
-        workspace = Workspace(user_id=await self._users.create(user))
+        await self._users.create(user)
+        workspace = Workspace(user_uuid=user.id, is_primary=True)
         await self._workspaces.create(workspace)
         self._tokens.issue(user.id, user.token_version)
         return ProfileService.view(user, workspace.id)

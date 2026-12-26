@@ -16,35 +16,35 @@ class FolderService:
             raise ClientError("Укажите название папки длиной от 1 до 255 символов без нулевых символов")
         return name
 
-    async def all(self, workspace: UUID) -> list[FolderInfo]:
-        return await self._folders.all(workspace)
+    async def all(self, user_uuid: UUID) -> list[FolderInfo]:
+        return await self._folders.all(user_uuid)
 
-    async def create(self, workspace: UUID, name: str, parent: UUID | None) -> FolderInfo:
+    async def create(self, user_uuid: UUID, name: str, parent: UUID | None) -> FolderInfo:
         data = FolderInfo(uuid=uuid4(), name=self._name(name), parent_uuid=parent)
-        if parent is not None and not await self._folders.existing(workspace, {parent}):
+        if parent is not None and not await self._folders.existing(user_uuid, {parent}):
             raise ClientError("Родительская папка не найдена")
-        await self._folders.create(workspace, data)
+        await self._folders.create(user_uuid, data)
         return data
 
-    async def rename(self, workspace: UUID, folder_id: UUID, name: str) -> None:
-        if not await self._folders.rename(workspace, folder_id, self._name(name)):
+    async def rename(self, user_uuid: UUID, folder_id: UUID, name: str) -> None:
+        if not await self._folders.rename(user_uuid, folder_id, self._name(name)):
             raise ClientError("Папка не найдена")
 
-    async def delete(self, workspace: UUID, uuids: list[UUID]) -> None:
+    async def delete(self, user_uuid: UUID, uuids: list[UUID]) -> None:
         ids = set(uuids)
         if not ids:
             raise ClientError("Выберите папки для удаления")
-        if await self._folders.existing(workspace, ids) != ids:
+        if await self._folders.existing(user_uuid, ids) != ids:
             raise ClientError("Не все выбранные папки найдены")
-        if await self._folders.has_contents(workspace, ids):
+        if await self._folders.has_contents(user_uuid, ids):
             raise ClientError("Удалить можно только пустые папки")
-        await self._folders.delete(workspace, ids)
+        await self._folders.delete(user_uuid, ids)
 
-    async def move(self, workspace: UUID, uuids: list[UUID], target: UUID | None) -> None:
+    async def move(self, user_uuid: UUID, uuids: list[UUID], target: UUID | None) -> None:
         ids = set(uuids)
         if not ids:
             raise ClientError("Выберите папки для переноса")
-        parents = await self._folders.parents(workspace)
+        parents = await self._folders.parents(user_uuid)
         if not ids.issubset(parents):
             raise ClientError("Не все выбранные папки найдены")
         if target is not None and target not in parents:
@@ -57,4 +57,4 @@ class FolderService:
                     raise ClientError("Проверьте вложенность выбранных папок и папки назначения")
                 checked.add(node)
                 node = parents[node]
-        await self._folders.move(workspace, ids, target)
+        await self._folders.move(user_uuid, ids, target)

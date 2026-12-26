@@ -8,7 +8,7 @@ from core.schemas import CosmeticPage, CosmeticRow, FilterSpec, SortRule, TableS
 from depends.services import get_cosmetic_read
 
 from .errors import tool_errors
-from .guides import GUIDES_HINT, UUID_RULE
+from .guides import GUIDES_HINT, TABLE_WORKSPACE_HINT, UUID_RULE
 
 NULL_UUID = "00000000-0000-0000-0000-000000000000"
 READ_ONLY = {"read_only_hint": True}
@@ -16,8 +16,9 @@ READ_ONLY = {"read_only_hint": True}
 SCHEMA_DESCRIPTION = (
     "Return the structure of the cosmetics table: every column with uuid, title, type, editable, pinned, multiple, "
     "dictionary options ({uuid, label}) and formula. A formula column has formula={expression, revision}; its type is "
-    "the result type and it can be a source of other formulas. Call this tool FIRST: all other tools address "
-    f"columns and rows by UUID only. The product name column has the nil UUID {NULL_UUID}. {UUID_RULE} {GUIDES_HINT}"
+    "the result type and it can be a source of other formulas. Call this tool FIRST for the chosen table: "
+    "other tools address columns and rows by UUID only. "
+    f"The product name column has the nil UUID {NULL_UUID}. {UUID_RULE} {GUIDES_HINT}"
 )
 
 
@@ -93,17 +94,17 @@ Example 2, volume over 50 and dictionary option chosen, or name equal to "Soap":
 def register_table_tools(server: MCPServer) -> None:
     @server.tool(
         name="get_table_schema",
-        description=SCHEMA_DESCRIPTION,
+        description=SCHEMA_DESCRIPTION + TABLE_WORKSPACE_HINT,
         annotations=ToolAnnotations(title="Get table schema", **READ_ONLY),
     )
     @tool_errors
-    async def get_table_schema() -> TableSchema:
-        return await get_cosmetic_read().schema()
+    async def get_table_schema(workspace_uuid: UUID | None = None) -> TableSchema:
+        return await get_cosmetic_read(workspace_uuid).schema()
 
     @server.resource(
         "panlab://schema",
         name="schema",
-        description="Structure of the cosmetics table, same data as the get_table_schema tool.",
+        description="Structure of the primary workspace's cosmetics table.",
         mime_type="application/json",
     )
     @tool_errors
@@ -119,8 +120,8 @@ def register_table_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="List cosmetics", **READ_ONLY),
     )
     @tool_errors
-    async def list_cosmetics(limit: int = 50, offset: int = 0) -> CosmeticPage:
-        return await get_cosmetic_read().search(None, None, limit, offset)
+    async def list_cosmetics(limit: int = 50, offset: int = 0, workspace_uuid: UUID | None = None) -> CosmeticPage:
+        return await get_cosmetic_read(workspace_uuid).search(None, None, limit, offset)
 
     @server.tool(
         name="search_cosmetics",
@@ -134,8 +135,9 @@ def register_table_tools(server: MCPServer) -> None:
         limit: int = 50,
         offset: int = 0,
         totals: list[TotalRule] | None = None,
+        workspace_uuid: UUID | None = None,
     ) -> CosmeticPage:
-        return await get_cosmetic_read().search(filter, sort, limit, offset, totals)
+        return await get_cosmetic_read(workspace_uuid).search(filter, sort, limit, offset, totals)
 
     @server.tool(
         name="get_cosmetic",
@@ -143,5 +145,5 @@ def register_table_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Get cosmetic", **READ_ONLY),
     )
     @tool_errors
-    async def get_cosmetic(row: UUID) -> CosmeticRow:
-        return await get_cosmetic_read().row(row)
+    async def get_cosmetic(row: UUID, workspace_uuid: UUID | None = None) -> CosmeticRow:
+        return await get_cosmetic_read(workspace_uuid).row(row)

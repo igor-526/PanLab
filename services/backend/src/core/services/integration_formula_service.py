@@ -38,10 +38,7 @@ class IntegrationFormulaService:
     async def validate(self, workspace: UUID, check: IntegrationFormulaCheck) -> IntegrationFormulaValidation:
         revision = None
         if check.column is not None:
-            try:
-                current, _ = await self._editor.find(workspace, check.column)
-            except ClientError as error:
-                return IntegrationFormulaValidation(valid=False, errors=[error.detail], preview=[])
+            current, _ = await self._editor.find(workspace, check.column)
             revision = current.formula_revision
         draft = FormulaPreviewRequest(
             expression=check.expression,

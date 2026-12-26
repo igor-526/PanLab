@@ -267,4 +267,45 @@ test('справочник сохраняет оба режима и согла�
   await expect(cell).toHaveText('Б')
   await page.reload()
   await expect(cell).toHaveText('Б')
+
+  const api = '/api/cosmetics'
+  const readTable = async (): Promise<TableData> => (await page.request.get(api)).json()
+  const before = await readTable()
+  const dictionary = before.columns.find(({ title }) => title === 'Зона')!
+  const row = before.rows[0]!
+  const options = dictionary.options!.slice(0, 2)
+  const style = { hint: '', align: 'left', bold: false, italic: false, underline: false }
+  const settingsUrl = api + '/columns/' + dictionary.uuid
+  const setOptions = (values: typeof options) =>
+    page.request.post(settingsUrl, {
+      data: {
+        title: dictionary.title,
+        type: 'dictionary',
+        editable: true,
+        header: style,
+        cell: style,
+        fill: null,
+        multiple: true,
+        options: values,
+      },
+    })
+  const saveChoices = () =>
+    page.request.post(row.endpoints[dictionary.key]!, {
+      data: { [dictionary.key]: options.map(({ uuid }) => uuid) },
+    })
+  expect(options).toHaveLength(2)
+  expect((await setOptions(options)).status()).toBe(204)
+  expect((await saveChoices()).status()).toBe(204)
+  const [edit, remove] = await Promise.all([saveChoices(), setOptions(options.slice(0, 1))])
+  expect([204, 400]).toContain(edit.status())
+  expect(remove.status()).toBe(204)
+  const after = await readTable()
+  expect(after.columns.find(({ uuid }) => uuid === dictionary.uuid)?.options).toEqual(
+    options.slice(0, 1),
+  )
+  expect(after.rows[0]?.values[dictionary.key]).toBeNull()
+  const removed = await saveChoices()
+  expect(removed.status()).toBe(400)
+  expect(await removed.json()).toEqual({ detail: expect.any(String) })
+  expect((await readTable()).rows[0]?.values[dictionary.key]).toBeNull()
 })

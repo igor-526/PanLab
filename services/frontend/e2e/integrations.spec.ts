@@ -11,7 +11,7 @@ test('интеграции: выпуск, перевыпуск, отзыв и з
   await page.locator('input[name="email"]').fill(randomUUID() + '@example.com')
   await page.locator('input[name="password"]').fill(randomUUID())
   await page.getByRole('button', { name: 'Создать аккаунт', exact: true }).click()
-  await expect(page).toHaveURL(/\/cosmetics$/)
+  await expect(page).toHaveURL(/\/cosmetics\?workspace=[\da-f-]{36}$/)
 
   await page.getByRole('link', { name: /Профиль,/ }).click()
   await page.getByRole('link', { name: 'Интеграции', exact: true }).click()

@@ -12,12 +12,13 @@ from .guides import register_guide_tools
 from .prompts import register_prompts
 from .rows import register_row_tools
 from .tables import register_table_tools
+from .workspaces import register_workspace_tools
 
 
 def register_tools(server: MCPServer) -> None:
     @server.tool(
         name="whoami",
-        description="Return the PanLab account that owns the integration token: id, email, name and workspace id.",
+        description="Return the PanLab account that owns the integration token, including its primary workspace UUID.",
         annotations=ToolAnnotations(title="Who am I", read_only_hint=True),
     )
     @tool_errors
@@ -25,6 +26,7 @@ def register_tools(server: MCPServer) -> None:
         return await get_whoami().whoami()
 
     register_guide_tools(server)
+    register_workspace_tools(server)
     register_table_tools(server)
     register_row_tools(server)
     register_column_tools(server)

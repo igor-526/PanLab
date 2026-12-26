@@ -57,8 +57,10 @@ def register_batch_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Apply batch", read_only_hint=False, destructive_hint=False),
     )
     @tool_errors
-    async def apply_batch(operations: list[dict[str, Any]], dry_run: bool = False) -> BatchResult:
-        return await get_batch_service().apply(operations, dry_run, destructive=False)
+    async def apply_batch(
+        operations: list[dict[str, Any]], dry_run: bool = False, workspace_uuid: UUID | None = None
+    ) -> BatchResult:
+        return await get_batch_service(workspace_uuid).apply(operations, dry_run, destructive=False)
 
     @server.tool(
         name="apply_destructive_batch",
@@ -66,8 +68,10 @@ def register_batch_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Apply destructive batch", read_only_hint=False, destructive_hint=True),
     )
     @tool_errors
-    async def apply_destructive_batch(operations: list[dict[str, Any]], dry_run: bool = False) -> BatchResult:
-        return await get_batch_service().apply(operations, dry_run, destructive=True)
+    async def apply_destructive_batch(
+        operations: list[dict[str, Any]], dry_run: bool = False, workspace_uuid: UUID | None = None
+    ) -> BatchResult:
+        return await get_batch_service(workspace_uuid).apply(operations, dry_run, destructive=True)
 
     @server.tool(
         name="get_cosmetics",
@@ -78,5 +82,5 @@ def register_batch_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Get cosmetics", read_only_hint=True),
     )
     @tool_errors
-    async def get_cosmetics(rows: list[UUID]) -> CosmeticRows:
-        return await get_batch_service().rows(rows)
+    async def get_cosmetics(rows: list[UUID], workspace_uuid: UUID | None = None) -> CosmeticRows:
+        return await get_batch_service(workspace_uuid).rows(rows)

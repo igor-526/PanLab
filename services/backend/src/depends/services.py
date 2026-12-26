@@ -33,6 +33,7 @@ from core.services import (
     ProfileService,
     RegistrationService,
     SessionService,
+    WorkspaceService,
 )
 from settings import Settings
 
@@ -155,3 +156,9 @@ def get_cosmetic_batch_service(
     return CosmeticBatchService(
         transaction, rows, cells, columns, editor, formulas, table, settings.batch_timeout_seconds
     )
+
+
+def get_workspace_service(
+    workspaces: Annotated[WorkspaceRepositoryProtocol, Depends(get_workspaces)],
+) -> WorkspaceService:
+    return WorkspaceService(workspaces)

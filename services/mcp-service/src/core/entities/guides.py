@@ -5,6 +5,7 @@ from enum import StrEnum
 class GuideTopic(StrEnum):
     FORMULAS = "formulas"
     BATCH = "batch"
+    WORKSPACES = "workspaces"
 
 
 @dataclass(frozen=True)
@@ -25,5 +26,10 @@ GUIDES: dict[GuideTopic, GuideEntry] = {
         title="Batch operations",
         when="before importing or changing many rows or columns, bulk deleting or bulk updating by filter",
         file="batch.md",
+    ),
+    GuideTopic.WORKSPACES: GuideEntry(
+        title="Personal workspaces",
+        when="before working across workspaces, changing the primary workspace or deleting one",
+        file="workspaces.md",
     ),
 }

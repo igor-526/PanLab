@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { request } from '@/api/client'
+import { ApiError, request } from '@/api/client'
 import type { TableQuerySpec } from '@/types/tableQuery'
 import { pageSize } from '@/types/tableQuery'
 import {
@@ -13,6 +13,18 @@ import {
 } from '@/types/table'
 
 const path = '/cosmetics'
+export function isWorkspaceUnavailable(error: unknown): boolean {
+  return error instanceof ApiError && error.message === 'Воркспейс недоступен'
+}
+
+function inWorkspace(endpoint: string, workspace?: string): string {
+  if (!workspace) return endpoint
+  return (
+    endpoint +
+    (endpoint.includes('?') ? '&' : '?') +
+    new URLSearchParams({ workspace_uuid: workspace })
+  )
+}
 /** Backend отдаёт endpoints относительно своего корня, не зависящего от VITE_API_BASE_URL. */
 const endpointRoot = '/api'
 const types = {
@@ -72,20 +84,23 @@ const cosmetics = table
   })
 export type CosmeticsTable = z.infer<typeof cosmetics>
 /** Без фильтра и сортировки используется простой GET, иначе универсальный запрос. */
-export function readTable(spec?: TableQuerySpec, offset = 0) {
+export function readTable(spec?: TableQuerySpec, offset = 0, workspace?: string) {
   if (spec && (spec.filter.groups.length || spec.sort.length || spec.totals?.length))
-    return request(path + '/query', cosmetics, {
+    return request(inWorkspace(path + '/query', workspace), cosmetics, {
       ...spec,
       pagination: { limit: pageSize, offset },
     })
   return request(
-    path + '?' + new URLSearchParams({ limit: String(pageSize), offset: String(offset) }),
+    inWorkspace(
+      path + '?' + new URLSearchParams({ limit: String(pageSize), offset: String(offset) }),
+      workspace,
+    ),
     cosmetics,
   )
 }
 type FormulaWrite = { expression: string; context: string; revision?: number }
 export type FormulaInput = FormulaWrite & { type: z.infer<typeof formulaType>; column?: string }
-export function previewFormula(input: FormulaInput) {
+export function previewFormula(input: FormulaInput, workspace?: string) {
   const row = z
     .object({
       uuid: z.uuid(),
@@ -101,7 +116,7 @@ export function previewFormula(input: FormulaInput) {
   })
   const dependency = z.object({ uuid: z.uuid(), title: z.string(), formula: z.boolean() })
   return request(
-    path + '/columns/formula-preview',
+    inWorkspace(path + '/columns/formula-preview', workspace),
     z.object({
       rows: z.array(row).max(5),
       aggregates: z.array(aggregate).default([]),
@@ -111,10 +126,13 @@ export function previewFormula(input: FormulaInput) {
     input,
   )
 }
-export function preview(name: string, uuid?: string) {
+export function preview(name: string, uuid?: string, workspace?: string) {
   const query = new URLSearchParams({ name })
   if (uuid) query.set('uuid', uuid)
-  return request(path + '/columns/preview?' + query, z.object({ key: slug }))
+  return request(
+    inWorkspace(path + '/columns/preview?' + query, workspace),
+    z.object({ key: slug }),
+  )
 }
 export type Command =
   | { action: 'add'; name: string }
@@ -123,25 +141,22 @@ export type Command =
   | { action: 'order'; uuids: string[] }
   | { action: 'pin'; uuid: string; pinned: boolean }
   | { action: 'save'; endpoint: string; key: string; value: Value }
-export function execute(command: Command) {
-  const empty = z.undefined()
+export function execute(command: Command, workspace?: string) {
+  const send = (endpoint: string, body?: object, method?: 'DELETE') =>
+    request(inWorkspace(endpoint, workspace), z.undefined(), body, method)
   switch (command.action) {
     case 'add':
-      return request(path + '/rows', empty, { name: command.name })
+      return send(path + '/rows', { name: command.name })
     case 'column':
-      return request(
-        path + '/columns' + (command.uuid ? '/' + command.uuid : ''),
-        empty,
-        command.settings,
-      )
+      return send(path + '/columns' + (command.uuid ? '/' + command.uuid : ''), command.settings)
     case 'delete':
-      return request(path + '/' + command.target + '/' + command.uuid, empty, undefined, 'DELETE')
+      return send(path + '/' + command.target + '/' + command.uuid, undefined, 'DELETE')
     case 'order':
-      return request(path + '/columns/order', empty, { uuids: command.uuids })
+      return send(path + '/columns/order', { uuids: command.uuids })
     case 'pin':
-      return request(path + '/columns/' + command.uuid + '/pin', empty, { pinned: command.pinned })
+      return send(path + '/columns/' + command.uuid + '/pin', { pinned: command.pinned })
     case 'save':
-      return request(command.endpoint.slice(endpointRoot.length), empty, {
+      return send(command.endpoint.slice(endpointRoot.length), {
         [command.key]: command.value,
       })
   }

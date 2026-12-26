@@ -19,6 +19,7 @@ export function useFormulaDraft(
   type: FieldType,
   expression: string,
   refresh: () => Promise<CosmeticsTable>,
+  workspace?: string,
 ) {
   // Фоновое чтение таблицы не должно менять привязку или ревизию открытого черновика.
   const [active, setActive] = useState(() => snapshot(table, column))
@@ -26,7 +27,7 @@ export function useFormulaDraft(
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState('')
   const [review, setReview] = useState(false)
-  const preview = useFormulaPreview()
+  const preview = useFormulaPreview(workspace)
   const parsed = formulaType.safeParse(type)
   const input: FormulaInput | undefined = parsed.success
     ? {

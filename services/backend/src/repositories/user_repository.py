@@ -30,21 +30,17 @@ class UserRepository:
         ):
             raise ClientError("Пользователь с такой электронной почтой уже существует") from exc
 
-    async def create(self, user: User) -> int:
-        stmt = (
-            insert(users)
-            .values(
-                **self._profile_values(user),
-                uuid=user.id,
-                password_hash=user.password_hash.get_secret_value(),
-                is_active=user.is_active,
-                token_version=user.token_version,
-                created_at=user.created_at,
-            )
-            .returning(users.c.id)
+    async def create(self, user: User) -> None:
+        stmt = insert(users).values(
+            **self._profile_values(user),
+            uuid=user.id,
+            password_hash=user.password_hash.get_secret_value(),
+            is_active=user.is_active,
+            token_version=user.token_version,
+            created_at=user.created_at,
         )
         try:
-            return (await self._session.execute(stmt)).scalar_one()
+            await self._session.execute(stmt)
         except IntegrityError as exc:
             self._check_duplicate(exc)
             raise
@@ -61,16 +57,16 @@ class UserRepository:
 
     @staticmethod
     def _account() -> Select:
-        return select(users, workspaces.c.uuid.label("workspace_uuid")).join(workspaces)
+        return select(users, workspaces.c.uuid.label("workspace_uuid")).join(workspaces).where(workspaces.c.is_primary)
 
     async def by_email(self, email: str) -> tuple[User, UUID] | None:
         return await self._load(self._account().where(users.c.email == email))
 
     async def by_uuid(self, user_id: UUID, *, lock: bool = False) -> tuple[User, UUID] | None:
         query = self._account().where(users.c.uuid == user_id)
-        # При изменении профиля или пароля проверка версии и запись идут под одной блокировкой.
+        # После ожидания блокировки читаем аккаунт отдельным запросом с актуальным основным.
         if lock:
-            query = query.with_for_update(of=users)
+            await self._session.execute(select(users.c.id).where(users.c.uuid == user_id).with_for_update())
         return await self._load(query)
 
     async def update_profile(self, user: User) -> None:

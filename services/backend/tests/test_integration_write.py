@@ -250,11 +250,17 @@ async def test_formulas(api: AsyncClient, cookie: AsyncClient, headers: dict[str
         ({"expression": "1 +", "type": "integer"}, ""),
         ({"expression": 'col("Цена")', "type": "text"}, "несовместимое"),
         ({"expression": "1", "type": "dictionary"}, "справочника"),
-        ({"expression": "1", "type": "integer", "column": str(uuid4())}, "не найдена"),
         ({"expression": "1", "type": "integer", "column": price}, "нет формулы"),
     ):
         check = await send(api, headers, "/formulas/validate", bad, 200)
         assert check["valid"] is False and check["preview"] == [] and text in check["errors"][0], bad
+    await refuse(
+        api,
+        headers,
+        "/formulas/validate",
+        {"expression": "1", "type": "integer", "column": str(uuid4())},
+        "не найдена",
+    )
     assert await table(cookie) == before
     refused = {"title": "Плохая", "type": "decimal", "expression": 'col("Нет")'}
     await refuse(api, headers, "/columns/formula", refused, "не найдена")

@@ -11,7 +11,7 @@ from core.exceptions import ClientError
 from depends import utils
 from utils.guides import GuideFiles
 
-from .test_service import TOKEN, rpc, running
+from .test_service import TOKEN, ok_handler, rpc, running
 from .test_service import call as post
 
 PATH = f"/t/{TOKEN}/mcp"
@@ -58,6 +58,8 @@ class Recorder:
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         assert request.headers["X-Integration-Token"] == TOKEN
+        if request.url.path == "/api/integrations/me":
+            return ok_handler(request)
         body = json.loads(request.content) if request.content else None
         self.seen.append((request.method, request.url.path.removeprefix("/api/integrations/cosmetics"), body))
         return self.answers.get((request.method, request.url.path.removeprefix("/api/integrations/cosmetics")), EMPTY)
@@ -301,7 +303,7 @@ async def test_prompt_mentions_existing_tools(monkeypatch) -> None:
             reply = await post(http, PATH, rpc("prompts/get", {"name": prompt, "arguments": arguments}))
             text = reply.json()["result"]["messages"][0]["content"]["text"]
             mentioned = set(re.findall(r"\b(?:[a-z]+)_(?:[a-z_]+)\b", text))
-            assert mentioned and mentioned <= names, mentioned - names
+            assert mentioned and mentioned <= names | {"workspace_uuid"}, mentioned - names
 
 
 async def test_guide_matches_file(monkeypatch) -> None:

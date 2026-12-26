@@ -14,5 +14,5 @@ class Whoami(BaseSchema):
     first_name: str = Field(default=..., description="Имя пользователя")
     last_name: str = Field(default=..., description="Фамилия пользователя")
     middle_name: str | None = Field(default=..., description="Отчество, null при отсутствии")
-    workspace_uuid: UUID = Field(default=..., description="Идентификатор личного пространства пользователя")
+    workspace_uuid: UUID = Field(default=..., description="Идентификатор основного пространства пользователя")
     created_at: datetime = Field(default=..., description="Время регистрации в UTC")

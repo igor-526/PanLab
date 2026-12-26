@@ -5,7 +5,7 @@ from mcp_types import ToolAnnotations
 
 from core.entities import ColumnType, GuideTopic
 from core.schemas import FormulaChange, FormulaValidation
-from depends.services import get_formula_service, get_guide_service
+from depends.services import get_formula_service, get_formula_write_service, get_guide_service
 
 from .errors import tool_errors
 from .rows import WRITE
@@ -70,8 +70,10 @@ def register_formula_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Validate formula", read_only_hint=True),
     )
     @tool_errors
-    async def validate_formula(expression: str, type: ColumnType) -> FormulaValidation:
-        return await get_formula_service().validate(expression, type)
+    async def validate_formula(
+        expression: str, type: ColumnType, workspace_uuid: UUID | None = None
+    ) -> FormulaValidation:
+        return await get_formula_service(workspace_uuid).validate(expression, type)
 
     @server.tool(
         name="create_formula_column",
@@ -79,8 +81,11 @@ def register_formula_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Create formula column", **WRITE),
     )
     @tool_errors
-    async def create_formula_column(title: str, type: ColumnType, expression: str) -> FormulaChange:
-        return await get_formula_service().create(title, type, expression)
+    async def create_formula_column(
+        title: str, type: ColumnType, expression: str, workspace_uuid: UUID | None = None
+    ) -> FormulaChange:
+        service = await get_formula_write_service(workspace_uuid)
+        return await service.create(title, type, expression)
 
     @server.tool(
         name="update_formula",
@@ -88,5 +93,6 @@ def register_formula_tools(server: MCPServer) -> None:
         annotations=ToolAnnotations(title="Update formula", idempotent_hint=True, **WRITE),
     )
     @tool_errors
-    async def update_formula(column: UUID, expression: str) -> FormulaChange:
-        return await get_formula_service().update(column, expression)
+    async def update_formula(column: UUID, expression: str, workspace_uuid: UUID | None = None) -> FormulaChange:
+        service = await get_formula_write_service(workspace_uuid)
+        return await service.update(column, expression)

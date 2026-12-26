@@ -9,6 +9,7 @@ import { useSessionActions } from '@/features/auth'
 import type { TableQuerySpec } from '@/types/tableQuery'
 import {
   execute,
+  isWorkspaceUnavailable,
   preview,
   previewFormula,
   readTable,
@@ -16,13 +17,15 @@ import {
   type FormulaInput,
 } from '../services/cosmetics'
 
-const queryKey = ['cosmetics']
-export function useCosmetics(spec: TableQuerySpec) {
+export const cosmeticsKey = (workspace?: string) => ['cosmetics', workspace]
+
+export function useCosmetics(spec: TableQuerySpec, workspace?: string) {
+  const queryKey = cosmeticsKey(workspace)
   const { run } = useSessionActions()
   const client = useQueryClient()
   const query = useInfiniteQuery({
     queryKey: [...queryKey, spec],
-    queryFn: ({ pageParam }) => run(() => readTable(spec, pageParam)),
+    queryFn: ({ pageParam }) => run(() => readTable(spec, pageParam, workspace)),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.rows.length, 0)
@@ -44,25 +47,29 @@ export function useCosmetics(spec: TableQuerySpec) {
       ),
     }
   const change = useMutation({
-    scope: { id: 'cosmetics' },
-    mutationFn: (command: Command) => run(() => execute(command)),
+    mutationKey: queryKey,
+    scope: { id: 'cosmetics:' + workspace },
+    mutationFn: (command: Command) => run(() => execute(command, workspace)),
     onSuccess: () => client.invalidateQueries({ queryKey }),
   })
-  return { query, data, change }
+  const unavailable = [query.error, change.error].some(isWorkspaceUnavailable)
+  return { query, data, change, unavailable }
 }
 
-export function usePreview(name: string, uuid?: string) {
+export function usePreview(name: string, uuid?: string, workspace?: string) {
   const { run } = useSessionActions()
   return useQuery({
-    queryKey: ['slug', name, uuid],
+    queryKey: ['slug', workspace, name, uuid],
     enabled: !!name.trim(),
     retry: false,
     gcTime: 0,
-    queryFn: () => run(() => preview(name, uuid)),
+    queryFn: () => run(() => preview(name, uuid, workspace)),
   })
 }
 
-export function useFormulaPreview() {
+export function useFormulaPreview(workspace?: string) {
   const { run } = useSessionActions()
-  return useMutation({ mutationFn: (input: FormulaInput) => run(() => previewFormula(input)) })
+  return useMutation({
+    mutationFn: (input: FormulaInput) => run(() => previewFormula(input, workspace)),
+  })
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Plus,
   Columns3,
@@ -31,7 +31,13 @@ import type { Command } from '../services/cosmetics'
 // Первая группа создаётся пустой, условия добавляет пользователь.
 const firstGroup = (): GroupDraft => newGroup()
 
-export function CosmeticsPage() {
+export function CosmeticsPage({
+  workspace,
+  onUnavailable,
+}: {
+  workspace?: string
+  onUnavailable?: () => void
+}) {
   const [operation, setOperation] = useState<Operation>()
   // Применённый запрос уходит на сервер, черновики живут, пока открыта страница, и переживают закрытие панелей.
   const [applied, setApplied] = useState<TableQuerySpec>(emptySpec)
@@ -42,9 +48,13 @@ export function CosmeticsPage() {
   const [totalRules, setTotalRules] = useState<TotalRule[]>([])
   // Итоги нужны серверу только при фильтре: без него запрос их отклоняет.
   const filtered = applied.filter.groups.length > 0
-  const { query, data, change } = useCosmetics(
+  const { query, data, change, unavailable } = useCosmetics(
     filtered && totalRules.length ? { ...applied, totals: totalRules } : applied,
+    workspace,
   )
+  useEffect(() => {
+    if (unavailable) onUnavailable?.()
+  }, [unavailable, onUnavailable])
   const refresh = () => void query.refetch()
   const more = useNearEnd<HTMLDivElement>(
     () => void query.fetchNextPage(),
@@ -248,6 +258,7 @@ export function CosmeticsPage() {
       {operation && data && (
         <SheetDialog
           op={operation}
+          workspace={workspace}
           table={data}
           refresh={async () => {
             const result = await query.refetch({ throwOnError: true })

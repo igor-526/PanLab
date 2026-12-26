@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import { z } from 'zod'
 import {
   createRootRoute,
@@ -10,7 +11,7 @@ import {
   useLocation,
 } from '@tanstack/react-router'
 import { AuthPage, useSession } from '@/features/auth'
-import { CosmeticsPage } from '@/features/cosmetics'
+import { CosmeticsWorkspacePage } from '@/features/cosmetics'
 import { MainLayout } from '@/app/layouts/MainLayout'
 import { Button } from '@/ui/primitives/Button'
 
@@ -53,6 +54,21 @@ const root = createRootRoute({
   component: Shell,
   notFoundComponent: () => <Navigate to="/" replace />,
 })
+const cosmeticsRoute = createRoute({
+  getParentRoute: () => root,
+  path: '/cosmetics',
+  validateSearch: z.object({ workspace: z.string().optional().catch(undefined) }),
+  component: function CosmeticsRoute() {
+    const { workspace } = cosmeticsRoute.useSearch()
+    const navigate = cosmeticsRoute.useNavigate()
+    const select = useCallback(
+      (uuid: string, replace = false) => void navigate({ search: { workspace: uuid }, replace }),
+      [navigate],
+    )
+    return <CosmeticsWorkspacePage workspace={workspace} selectWorkspace={select} />
+  },
+})
+
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/' }),
   createRoute({ getParentRoute: () => root, path: '/login' }),
@@ -73,7 +89,7 @@ const routeTree = root.addChildren([
     validateSearch: z.object({ article: z.uuid().optional().catch(undefined) }),
     component: lazyRouteComponent(() => import('@/features/knowledge'), 'KnowledgePage'),
   }),
-  createRoute({ getParentRoute: () => root, path: '/cosmetics', component: CosmeticsPage }),
+  cosmeticsRoute,
 ])
 export const router = createRouter({ routeTree })
 

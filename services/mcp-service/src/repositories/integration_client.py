@@ -1,4 +1,5 @@
 import logging
+from uuid import UUID
 
 import httpx2
 from pydantic import BaseModel, ValidationError
@@ -13,17 +14,20 @@ INVALID_TOKEN = "Токен интеграции недействителен и
 class IntegrationClient:
     """Транспорт к интеграционному API backend. Токен передаётся на каждый запрос и не сохраняется."""
 
-    def __init__(self, client: httpx2.AsyncClient) -> None:
+    def __init__(self, client: httpx2.AsyncClient, workspace_uuid: UUID | None = None) -> None:
         self._client = client
+        self._workspace_uuid = workspace_uuid
 
-    async def _send(self, method: str, path: str, token: str, body: str | None = None) -> httpx2.Response:
+    async def _send(
+        self, method: str, path: str, token: str, body: str | None = None, *, params: dict[str, str] | None = None
+    ) -> httpx2.Response:
         try:
             headers = {"X-Integration-Token": token}
-            if body is None:
-                response = await self._client.request(method, path, headers=headers)
-            else:
+            if body is not None:
                 headers["Content-Type"] = "application/json"
-                response = await self._client.request(method, path, headers=headers, content=body)
+            if self._workspace_uuid is not None:
+                params = {**(params or {}), "workspace_uuid": str(self._workspace_uuid)}
+            response = await self._client.request(method, path, headers=headers, content=body, params=params)
         except httpx2.HTTPError as exc:
             # Текст исключения httpx может содержать заголовки, поэтому пишем только тип.
             logger.error("Сбой обращения к backend: %s", type(exc).__name__)

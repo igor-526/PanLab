@@ -27,7 +27,7 @@ export function MainLayout({ name, children }: { name: string; children: ReactNo
         >
           <Logo />
         </Link>
-        <Link to="/cosmetics" className={sectionLink}>
+        <Link to="/cosmetics" activeOptions={{ includeSearch: false }} className={sectionLink}>
           <Sparkles aria-hidden size={20} strokeWidth={1.75} />
           <span className="sr-only md:not-sr-only">Косметика</span>
         </Link>

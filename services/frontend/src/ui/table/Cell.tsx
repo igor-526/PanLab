@@ -130,6 +130,7 @@ function Editor({
         form.current &&
         e.target instanceof Node &&
         !form.current.contains(e.target) &&
+        !(e.target instanceof Element && e.target.closest('[data-workspace-switch]')) &&
         !sending.current
       )
         form.current.requestSubmit()
@@ -141,6 +142,7 @@ function Editor({
   const content = (
     <form
       ref={form}
+      data-table-editor
       onSubmit={submit}
       onInvalid={() => setError('Проверьте дату и время')}
       onKeyDown={(e) => {

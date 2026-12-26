@@ -8,7 +8,7 @@ cosmetic_columns = Table(
     "cosmetic_columns",
     metadata,
     Column("uuid", Uuid, primary_key=True),
-    Column("workspace_uuid", Uuid, ForeignKey("workspaces.uuid"), nullable=False),
+    Column("workspace_uuid", Uuid, ForeignKey("workspaces.uuid", ondelete="CASCADE"), nullable=False),
     Column("title", String(1_000_000), nullable=False),
     Column("type", String(max(map(len, ColumnType))), nullable=False),
     Column("key", String(2048), nullable=False),

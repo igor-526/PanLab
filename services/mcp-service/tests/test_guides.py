@@ -45,6 +45,9 @@ def test_instructions_content() -> None:
     assert len(text.splitlines()) <= 25
     assert UUID_RULE in text and "get_table_schema" in text and "get_guide" in text
     assert all(topic.value in text for topic in GUIDES)
+    assert "clarify duplicate names" in text
+    assert "workspace_uuid in every table call" in text
+    assert "Get confirmation after describing the impact" in text
 
 
 async def initialize_instructions(http) -> str:
@@ -70,7 +73,13 @@ async def test_protocol_surface(monkeypatch) -> None:
             text = GUIDE.read_text(encoding="utf-8")
             assert (await tool(http, "get_guide", {"topic": "formulas"}))["content"][0]["text"] == text
             assert (await tool(http, "get_formula_guide", {}))["content"][0]["text"] == text
-            for uri, expected in (("panlab://guides/formulas", text), ("panlab://guides", index)):
+            workspaces = (GUIDES_DIR / "workspaces.md").read_text(encoding="utf-8")
+            assert (await tool(http, "get_guide", {"topic": "workspaces"}))["content"][0]["text"] == workspaces
+            for uri, expected in (
+                ("panlab://guides/formulas", text),
+                ("panlab://guides/workspaces", workspaces),
+                ("panlab://guides", index),
+            ):
                 resource = await post(http, PATH, rpc("resources/read", {"uri": uri}))
                 assert resource.json()["result"]["contents"][0]["text"] == expected
             bad = await tool(http, "get_guide", {"topic": "nope"})

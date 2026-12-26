@@ -6,7 +6,7 @@ cosmetics = Table(
     "cosmetics",
     metadata,
     Column("uuid", Uuid, primary_key=True),
-    Column("workspace_uuid", Uuid, ForeignKey("workspaces.uuid"), nullable=False),
+    Column("workspace_uuid", Uuid, ForeignKey("workspaces.uuid", ondelete="CASCADE"), nullable=False),
     Column("name", String(255), nullable=False),
     UniqueConstraint("workspace_uuid", "uuid"),
 )

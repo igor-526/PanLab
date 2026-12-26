@@ -201,4 +201,25 @@ test('формулы через UI и API с сохранением чернов
     expression: revisedDraft,
     revision: 4,
   })
+
+  const current = await data()
+  const expressions = ['date("2027-05-01")', 'date("2027-06-01")']
+  const competing = await Promise.all(
+    expressions.map((expression) =>
+      post(api + '/columns/' + saved.uuid, {
+        ...plain,
+        title: expiry,
+        type: 'date',
+        editable: false,
+        formula: { expression, context: current.formula_context, revision: 4 },
+      }),
+    ),
+  )
+  const statuses = competing.map((response) => response.status())
+  expect([...statuses].sort()).toEqual([204, 400])
+  expect(await competing[statuses.indexOf(400)]!.json()).toEqual({ detail: expect.any(String) })
+  expect(column(await data(), expiry).formula).toEqual({
+    expression: expressions[statuses.indexOf(204)],
+    revision: 5,
+  })
 })

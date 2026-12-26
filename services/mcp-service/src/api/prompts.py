@@ -1,6 +1,6 @@
 from mcp.server.mcpserver import MCPServer
 
-from .guides import GUIDES_HINT, UUID_RULE
+from .guides import GUIDES_HINT, UUID_RULE, WORKSPACE_RULE
 
 
 def register_prompts(server: MCPServer) -> None:
@@ -10,7 +10,7 @@ def register_prompts(server: MCPServer) -> None:
     )
     def fill_table(task: str) -> str:
         return f"""Fill the PanLab cosmetics table. Task from the user: {task}
-{UUID_RULE} {GUIDES_HINT}
+{UUID_RULE} {WORKSPACE_RULE} {GUIDES_HINT}
 
 Steps:
 1. Call get_table_schema to learn the columns, types and dictionary option UUIDs.
@@ -27,7 +27,7 @@ Steps:
     )
     def create_formula_column_with_helpers(goal: str) -> str:
         return f"""Create a formula column for this goal: {goal}
-{UUID_RULE}
+{UUID_RULE} {WORKSPACE_RULE}
 
 Steps:
 1. Call get_guide with topic formulas and get_table_schema (source columns are referenced by title,
@@ -52,7 +52,7 @@ Steps:
     )
     def cleanup_columns(focus: str = "") -> str:
         return f"""Review the PanLab table structure and clean it up. Focus: {focus or "the whole table"}
-{UUID_RULE} {GUIDES_HINT}
+{UUID_RULE} {WORKSPACE_RULE} {GUIDES_HINT}
 
 Steps:
 1. Call get_table_schema and list the columns with their types, formulas and dictionary options.

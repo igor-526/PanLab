@@ -108,6 +108,11 @@ export function DictionaryEditor({
       )}
       <Popover.Portal>
         <Popover.Content
+          data-table-editor
+          onInteractOutside={(event) => {
+            if (event.target instanceof Element && event.target.closest('[data-workspace-switch]'))
+              event.preventDefault()
+          }}
           aria-label={column.title}
           collisionPadding={8}
           sideOffset={4}

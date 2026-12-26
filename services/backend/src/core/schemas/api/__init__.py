@@ -97,8 +97,12 @@ from .table_query import (
     TableQuery,
     TotalRule,
 )
+from .workspace import WorkspaceInfo, WorkspaceList, WorkspaceName
 
 __all__ = [
+    "WorkspaceInfo",
+    "WorkspaceList",
+    "WorkspaceName",
     "BatchOperationResult",
     "BatchOptionsResult",
     "BatchRequest",

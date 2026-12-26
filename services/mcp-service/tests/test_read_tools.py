@@ -82,7 +82,7 @@ async def test_tools_listed_read_only(monkeypatch) -> None:
             item = by_name[name]
             assert item["annotations"]["readOnlyHint"] is True and item["description"].isascii()
         filter_schema = by_name["search_cosmetics"]["inputSchema"]["properties"]
-        assert {"filter", "sort", "limit", "offset", "totals"} == set(filter_schema)
+        assert {"filter", "sort", "limit", "offset", "totals", "workspace_uuid"} == set(filter_schema)
         assert "FilterGroup" in json.dumps(by_name["search_cosmetics"]["inputSchema"])
         assert "FilterOperator" in json.dumps(by_name["search_cosmetics"]["inputSchema"])
         assert (

@@ -1,7 +1,7 @@
 # Backend PanLab
 
 В `services/backend/src/main.py` находится приложение FastAPI с маршрутами
-[GET /health](api-health.md), `/api/auth`, `/api/knowledge` и `/api/cosmetics`. Точка входа Uvicorn — `main:app`. Контейнер
+[GET /health](api-health.md), `/api/auth`, `/api/workspaces`, `/api/knowledge`, `/api/cosmetics` и `/api/integrations`. Точка входа Uvicorn — `main:app`. Контейнер
 слушает порт 8000, Docker публикует его на порту 8809. После финальных правок
 и каждого исправления контейнера выполняйте `make be` и [smoke](smoke.md) на
 обновлённом контейнере в объёме профиля gate ([проверки](../../.agents/skills/backend/checks.md)).
@@ -30,5 +30,28 @@
 | API учётной записи, cookies, HTTP-контракт | [backend-auth.md](backend-auth.md) |
 | API базы знаний и сидирование | [backend-knowledge.md](backend-knowledge.md) |
 | API косметики, фильтрация, справочники и формулы | [backend-cosmetics.md](backend-cosmetics.md) |
+
+## API воркспейсов
+
+Для браузера префикс `/api/workspaces` с access cookie, для интеграций `/api/integrations/workspaces`
+с заголовком `X-Integration-Token`. Обе группы работают с личными воркспейсами аккаунта.
+
+| Метод и суффикс | Запрос | Успешный ответ |
+| --- | --- | --- |
+| GET | — | 200, объект `workspaces` со списком |
+| POST | JSON с `name` | 200 с новым воркспейсом |
+| POST /{workspace_id} | JSON с `name` | 200 с переименованным воркспейсом |
+| POST /{workspace_id}/primary | — | 204 |
+| DELETE /{workspace_id} | `replacement_uuid` при удалении основного | 204 |
+
+Объект воркспейса содержит `uuid`, `name` и `is_primary`. Имя после удаления внешних пробелов должно
+содержать от 1 до 100 символов. Имена могут совпадать. Профиль возвращает UUID текущего основного в `workspace_uuid`.
+Последний воркспейс удалить нельзя. При удалении основного укажите UUID другого собственного воркспейса.
+Его назначение основным и удаление таблицы прежнего воркспейса выполняются в одной транзакции.
+Записи сериализуются блокировкой аккаунта. Без авторизации ответ 401, при недоступной цели или ошибке
+команды — 400 со строковым `detail`.
+
+Миграция `007_personal_workspaces` сохраняет UUID прежнего воркспейса, присваивает ему имя «Личное»
+и переносит привязку базы знаний на аккаунт. Откат доступен при одном воркспейсе на каждом аккаунте.
 
 Архитектурные правила backend — в [skill backend](../../.agents/skills/backend/SKILL.md).

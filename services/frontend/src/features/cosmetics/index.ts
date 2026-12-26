@@ -1,1 +1,1 @@
-export { CosmeticsPage } from './app/CosmeticsPage'
+export { CosmeticsWorkspacePage } from './app/CosmeticsWorkspacePage'

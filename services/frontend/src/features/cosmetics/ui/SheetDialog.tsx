@@ -47,6 +47,7 @@ function title(op: Operation) {
 }
 interface Props {
   op: Operation
+  workspace?: string
   busy: boolean
   close: () => void
   submit: (cmd: Command) => void
@@ -54,7 +55,7 @@ interface Props {
   refresh: () => Promise<CosmeticsTable>
   error?: string
 }
-export function SheetDialog({ op, busy, close, submit, table, refresh, error }: Props) {
+export function SheetDialog({ op, workspace, busy, close, submit, table, refresh, error }: Props) {
   const column = op.kind === 'column' ? op.column : undefined
   const {
     register,
@@ -87,10 +88,10 @@ export function SheetDialog({ op, busy, close, submit, table, refresh, error }: 
   const narrowed = column?.multiple && !multiple
   const name = useWatch({ control, name: 'title' })
   const fill = useWatch({ control, name: 'fill' })
-  const preview = usePreview(op.kind === 'column' ? name.trim() : '', column?.uuid)
+  const preview = usePreview(op.kind === 'column' ? name.trim() : '', column?.uuid, workspace)
   const showSettings = op.kind === 'column' && !op.rename
   const formula = op.kind === 'column' && (column ? !!column.formula : mode === 'formula')
-  const draft = useFormulaDraft(table, column, type, expression, refresh)
+  const draft = useFormulaDraft(table, column, type, expression, refresh, workspace)
   const formulaBlocked =
     formula && (!!draft.candidate || draft.pending || draft.refreshing || draft.review)
   const confirm = handleSubmit((data) => {
@@ -143,6 +144,7 @@ export function SheetDialog({ op, busy, close, submit, table, refresh, error }: 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-20 bg-black/35" />
         <Dialog.Content
+          data-table-editor
           className={
             'fixed top-1/2 left-1/2 z-30 max-h-[90dvh] w-[94vw] -translate-1/2 overflow-y-auto rounded-2xl border bg-card p-5 shadow-xl sm:p-6 ' +
             (showSettings || formula ? 'max-w-2xl' : 'max-w-sm')
