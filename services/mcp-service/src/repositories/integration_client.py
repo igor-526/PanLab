@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Mapping
 from uuid import UUID
 
 import httpx2
@@ -19,7 +20,13 @@ class IntegrationClient:
         self._workspace_uuid = workspace_uuid
 
     async def _send(
-        self, method: str, path: str, token: str, body: str | None = None, *, params: dict[str, str] | None = None
+        self,
+        method: str,
+        path: str,
+        token: str,
+        body: str | None = None,
+        *,
+        params: Mapping[str, str | list[str]] | None = None,
     ) -> httpx2.Response:
         try:
             headers = {"X-Integration-Token": token}

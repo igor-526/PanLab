@@ -88,7 +88,12 @@ class TableTotal(BaseSchema):
 class CosmeticTable(BaseSchema):
     """Описание колонок и данные личной таблицы средств."""
 
-    columns: list[TableColumn] = Field(default=..., description="Колонки в порядке отображения")
+    columns: list[TableColumn] = Field(default=..., description="Полный каталог колонок в порядке отображения")
+    visible_column_uuids: list[UUID] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="UUID видимых колонок в порядке таблицы, включая наименование. Отсутствует при полном запросе",
+    )
     rows: list[TableRow] = Field(default=..., description="Строки запрошенной страницы после фильтра и сортировки")
     total: int = Field(default=..., description="Число строк личного пространства, подходящих под фильтр")
     limit: int = Field(default=..., description="Применённый размер страницы")
@@ -97,6 +102,13 @@ class CosmeticTable(BaseSchema):
     totals: list[TableTotal] = Field(
         default_factory=list, description="Запрошенные итоги по всем строкам фильтра, пусто без запроса"
     )
+
+    def visible_columns(self) -> list[TableColumn]:
+        """Колонки, для которых ответ содержит данные строк."""
+        if self.visible_column_uuids is None:
+            return self.columns
+        visible = set(self.visible_column_uuids)
+        return [column for column in self.columns if column.uuid in visible]
 
 
 class FormulaPreviewRequest(FormulaDraft):

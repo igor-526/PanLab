@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSessionActions } from '@/features/auth'
-import type { TableQuerySpec } from '@/types/tableQuery'
+import { emptySpec, type TableQuerySpec } from '@/types/tableQuery'
 import {
   execute,
+  isColumnSelectionUnavailable,
   isWorkspaceUnavailable,
   preview,
   previewFormula,
@@ -13,13 +14,15 @@ import {
 } from '../services/cosmetics'
 
 export const cosmeticsKey = (workspace?: string) => ['cosmetics', workspace]
+const readKey = (spec: TableQuerySpec, workspace?: string) => [...cosmeticsKey(workspace), spec]
+const catalogSpec: TableQuerySpec = { ...emptySpec, column_uuids: [] }
 
 export function useCosmetics(spec: TableQuerySpec, workspace?: string) {
   const queryKey = cosmeticsKey(workspace)
   const { run } = useSessionActions()
   const client = useQueryClient()
   const query = useInfiniteQuery({
-    queryKey: [...queryKey, spec],
+    queryKey: readKey(spec, workspace),
     queryFn: ({ pageParam }) => run(() => readTable(spec, pageParam, workspace)),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
@@ -51,7 +54,17 @@ export function useCosmetics(spec: TableQuerySpec, workspace?: string) {
     onSuccess: () => client.invalidateQueries({ queryKey }),
   })
   const unavailable = [query.error, change.error].some(isWorkspaceUnavailable)
-  return { query, data, change, unavailable }
+  const catalog = useQuery({
+    queryKey: [...queryKey, 'catalog'],
+    enabled: spec.column_uuids !== undefined && isColumnSelectionUnavailable(query.error),
+    queryFn: () => run(() => readTable(catalogSpec, 0, workspace)),
+    retry: false,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  const restart = (next: TableQuerySpec) =>
+    void client.resetQueries({ queryKey: readKey(next, workspace), exact: true })
+  return { query, data, change, unavailable, catalog, restart }
 }
 
 export function usePreview(name: string, uuid?: string, workspace?: string) {

@@ -19,3 +19,8 @@ class RowIdsBody(BaseSchema):
 
     model_config = ConfigDict(extra="forbid")
     rows: list[UUID] = Field(default=..., description="UUID строк")
+    column_uuids: list[UUID] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Колонки для выдачи: null возвращает все ячейки, пустой список оставляет только наименование",
+    )

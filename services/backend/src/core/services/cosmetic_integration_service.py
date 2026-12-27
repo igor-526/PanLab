@@ -58,18 +58,21 @@ class CosmeticIntegrationService:
 
     async def query(self, workspace: UUID, query: TableQuery) -> IntegrationQueryResult:
         table = await self._table.table(workspace, query)
-        rows = [self._row(row, table.columns) for row in table.rows]
+        columns = table.visible_columns()
+        rows = [self._row(row, columns) for row in table.rows]
         return IntegrationQueryResult(total=table.total, rows=rows, totals=table.totals)
 
-    async def row(self, workspace: UUID, row: UUID) -> IntegrationRow:
-        table = await self._table.row(workspace, row)
-        return self._row(table.rows[0], table.columns)
+    async def row(self, workspace: UUID, row: UUID, column_uuids: list[UUID] | None = None) -> IntegrationRow:
+        table = await self._table.row(workspace, row, column_uuids)
+        return self._row(table.rows[0], table.visible_columns())
 
-    async def rows(self, workspace: UUID, rows: list[UUID]) -> IntegrationRowList:
+    async def rows(
+        self, workspace: UUID, rows: list[UUID], column_uuids: list[UUID] | None = None
+    ) -> IntegrationRowList:
         result = []
         for index, row in enumerate(rows):
             try:
-                result.append(await self.row(workspace, row))
+                result.append(await self.row(workspace, row, column_uuids))
             except ClientError as error:
                 raise ClientError(f"Строка #{index}: {error.detail}") from error
         return IntegrationRowList(rows=result)

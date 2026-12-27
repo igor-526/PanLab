@@ -301,6 +301,9 @@ class IntegrationRowIds(BaseSchema):
 
     model_config = ConfigDict(extra="forbid")
     rows: list[UUID] = Field(default=..., min_length=1, max_length=MAX_ROWS_BY_ID, description="UUID строк")
+    column_uuids: list[UUID] | None = Field(
+        default=None, description="UUID видимых колонок, null для всех, пустой список для наименования"
+    )
 
 
 class IntegrationRowList(BaseSchema):

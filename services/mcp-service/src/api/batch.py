@@ -8,7 +8,7 @@ from core.schemas import BatchResult, CosmeticRows
 from depends.services import get_batch_service
 
 from .errors import tool_errors
-from .guides import GUIDES_HINT
+from .guides import COLUMN_SELECTION_HINT, GUIDES_HINT
 
 BATCH_RULES = (
     "All operations run in ONE transaction in the given order: the first error rolls everything back and the error "
@@ -77,10 +77,12 @@ def register_batch_tools(server: MCPServer) -> None:
         name="get_cosmetics",
         description=(
             "Return up to 100 cosmetic rows by UUID in the request order, in the same format as get_cosmetic. "
-            "Use it to verify a batch result instead of calling get_cosmetic repeatedly."
+            "Use it to verify a batch result instead of calling get_cosmetic repeatedly. " + COLUMN_SELECTION_HINT
         ),
         annotations=ToolAnnotations(title="Get cosmetics", read_only_hint=True),
     )
     @tool_errors
-    async def get_cosmetics(rows: list[UUID], workspace_uuid: UUID | None = None) -> CosmeticRows:
-        return await get_batch_service(workspace_uuid).rows(rows)
+    async def get_cosmetics(
+        rows: list[UUID], workspace_uuid: UUID | None = None, column_uuids: list[UUID] | None = None
+    ) -> CosmeticRows:
+        return await get_batch_service(workspace_uuid).rows(rows, column_uuids)

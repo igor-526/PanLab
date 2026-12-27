@@ -45,6 +45,7 @@ export interface TotalRule {
   function: TotalFunction
 }
 export interface TableQuerySpec {
+  column_uuids?: string[]
   search?: string
   filter: { groups: FilterGroup[] }
   sort: SortRule[]

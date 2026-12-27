@@ -48,6 +48,7 @@ def test_instructions_content() -> None:
     assert "clarify duplicate names" in text
     assert "workspace_uuid in every table call" in text
     assert "Get confirmation after describing the impact" in text
+    assert "column_uuids" in text and "pass [] for empty cells" in text
 
 
 async def initialize_instructions(http) -> str:

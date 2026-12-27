@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -72,9 +73,13 @@ const page = (rows: unknown[], total: number, offset = 0) => ({
   formula_context: 'context',
 })
 function setup() {
+  function Table() {
+    const [columnUuids, setColumnUuids] = useState<string[]>()
+    return <CosmeticsPage columnUuids={columnUuids} onColumnSelection={setColumnUuids} />
+  }
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CosmeticsPage />
+      <Table />
     </QueryClientProvider>,
   )
   return userEvent.setup()
@@ -82,7 +87,7 @@ function setup() {
 const select = (label: string) => screen.getByLabelText(label)
 afterEach(() => vi.unstubAllGlobals())
 
-it('показывает три кнопки с подсказками справа от добавления колонки', async () => {
+it('показывает управление выдачей справа от добавления колонки', async () => {
   server.use(http.get(api, () => HttpResponse.json(page(makeRows(1, 1), 1))))
   const user = setup()
   await screen.findByText('Средство 1')
@@ -90,9 +95,10 @@ it('показывает три кнопки с подсказками спра�
     .getAllByRole('button')
     .map((button) => button.textContent || button.ariaLabel)
   const start = buttons.indexOf('Добавить колонку')
-  expect(buttons.slice(start + 1, start + 4)).toEqual([
+  expect(buttons.slice(start + 1, start + 5)).toEqual([
     'Сортировка',
     'Фильтрация',
+    'Колонки',
     'Сбросить фильтры и сортировку',
   ])
   for (const label of ['Сортировка', 'Фильтрация', 'Сбросить фильтры и сортировку']) {
@@ -246,6 +252,76 @@ it('догружает страницы у конца таблицы без по
   await waitFor(() => expect(screen.getByLabelText('Всего средств 120')).toBeVisible())
   expect(screen.getAllByRole('row')).toHaveLength(121)
   expect(offsets).toEqual(['0', '50', '100'])
+})
+
+it('применяет колонки к первой странице и догрузке, отменяет черновик и восстанавливает полную таблицу', async () => {
+  let nearEnd = () => {}
+  class FakeObserver {
+    constructor(callback: IntersectionObserverCallback) {
+      nearEnd = () =>
+        callback([{ isIntersecting: true } as IntersectionObserverEntry], this as never)
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('IntersectionObserver', FakeObserver)
+  const fullOffsets: number[] = []
+  const selections: { column_uuids: string[]; pagination: { offset: number } }[] = []
+  server.use(
+    http.get(api, ({ request }) => {
+      const offset = Number(new URL(request.url).searchParams.get('offset'))
+      fullOffsets.push(offset)
+      return HttpResponse.json(page(makeRows(offset, 50), 55, offset))
+    }),
+    http.post(api + '/query', async ({ request }) => {
+      const body = (await request.json()) as (typeof selections)[number]
+      selections.push(body)
+      const { offset } = body.pagination
+      const subset = makeRows(100 + offset, offset ? 5 : 50).map(({ values, ...row }) => ({
+        ...row,
+        values: { name: values.name },
+      }))
+      return HttpResponse.json({
+        ...page(subset, 55, offset),
+        visible_column_uuids: [name.uuid],
+      })
+    }),
+  )
+  const user = setup()
+  await screen.findByText('Средство 49')
+  const open = () => user.click(screen.getByRole('button', { name: 'Колонки' }))
+  const dialog = () => within(screen.getByRole('dialog', { name: 'Колонки' }))
+  const apply = () => user.click(dialog().getByRole('button', { name: 'Применить' }))
+  const checkbox = (label: string) => dialog().getByRole('checkbox', { name: label })
+  await open()
+  expect(checkbox('Наименование')).toBeChecked()
+  expect(checkbox('Наименование')).toBeDisabled()
+  await user.click(checkbox('Объём'))
+  await user.keyboard('{Escape}')
+  expect(selections).toHaveLength(0)
+  expect(screen.getByRole('columnheader', { name: 'Объём' })).toBeVisible()
+  await open()
+  expect(checkbox('Объём')).toBeChecked()
+  await user.click(checkbox('Объём'))
+  await user.click(checkbox('Зона'))
+  await apply()
+  await screen.findByText('Средство 149')
+  expect(screen.getAllByRole('columnheader')).toHaveLength(1)
+  act(nearEnd)
+  await screen.findByText('Средство 154')
+  expect(selections.map(({ pagination }) => pagination.offset)).toEqual([0, 50])
+  await open()
+  await apply()
+  await waitFor(() =>
+    expect(selections.map(({ pagination }) => pagination.offset)).toEqual([0, 50, 0]),
+  )
+  await waitFor(() => expect(screen.queryByText('Средство 154')).not.toBeInTheDocument())
+  expect(selections.every(({ column_uuids }) => column_uuids.length === 0)).toBe(true)
+  await open()
+  await user.click(dialog().getByRole('button', { name: 'Выбрать все' }))
+  await apply()
+  expect(await screen.findByRole('columnheader', { name: 'Объём' })).toBeVisible()
+  expect(fullOffsets).toEqual([0, 0])
 })
 
 it('собирает условия из черновика и проверяет логику и значения', () => {

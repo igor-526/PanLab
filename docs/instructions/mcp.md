@@ -54,9 +54,9 @@
 | --- | --- |
 | `whoami` | Владелец токена и UUID его основного воркспейса |
 | `get_table_schema` | Колонки таблицы: `uuid`, `title`, `type`, `editable`, `pinned`, `multiple`, `options` (`{uuid, label}`), `formula`. Вызывать первым для выбранной таблицы. Ресурс `panlab://schema` читает основной воркспейс |
-| `list_cosmetics(limit, offset)` | Страница строк без фильтра, `limit` 1–100 (по умолчанию 50), `offset` ≥ 0 |
-| `search_cosmetics(filter, sort, limit, offset, totals)` | Фильтр (до 10 групп, до 20 условий) и сортировка (до 5 правил), структура как у `TableQuery` backend. `totals` (до 10 пар `{column, function}`) возвращает `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `count_true` по всем строкам фильтра, без фильтра отказ |
-| `get_cosmetic(row)` | Одна строка по UUID |
+| `list_cosmetics(limit, offset, column_uuids?)` | Страница строк без фильтра, `limit` 1–100 (по умолчанию 50), `offset` ≥ 0 |
+| `search_cosmetics(filter, sort, limit, offset, totals, column_uuids?)` | Фильтр (до 10 групп, до 20 условий) и сортировка (до 5 правил), структура как у `TableQuery` backend. `totals` (до 10 пар `{column, function}`) возвращает `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `count_true` по всем строкам фильтра, без фильтра отказ |
+| `get_cosmetic(row, column_uuids?)` | Одна строка по UUID |
 
 ### Воркспейсы
 
@@ -90,6 +90,22 @@
 для множественного выбора список таких объектов, пустые значения `null`. Ответ страницы:
 `{total, rows, next_offset}`, `next_offset` не `null`, пока `offset + len(rows) < total`.
 
+`list_cosmetics`, `search_cosmetics`, `get_cosmetic` и `get_cosmetics` принимают необязательный список `column_uuids`.
+Без параметра `cells` содержит все дополнительные колонки. Список UUID ограничивает `cells` выбранными колонками,
+а `[]` даёт пустой объект `cells`. `uuid` и `name` есть в каждом ответе со строками. Фильтр, сортировка,
+формулы и итоги используют полный каталог. Неизвестный UUID и UUID колонки другого воркспейса дают ошибку backend.
+
+Чтобы получить только «Цена» и «Объём», вызовите `get_table_schema` в выбранном воркспейсе и найдите эти названия
+в полном каталоге. Подставьте найденные UUID в аргументы `list_cosmetics`. Если передали `workspace_uuid` при чтении
+схемы, передайте его и при чтении строк.
+
+```json
+{"column_uuids": ["10000000-0000-4000-8000-000000000001", "10000000-0000-4000-8000-000000000002"], "limit": 5}
+```
+
+Каждая строка содержит наименование и значения только этих двух колонок, включая `null` для пустых ячеек.
+При догрузке передайте тот же список вместе с `offset` из `next_offset`.
+
 Действия фильтра по типам колонок (значения enum backend):
 
 | Тип | Действия | Значение |
@@ -109,7 +125,9 @@
 ```
 
 Границы `limit` и `offset` проверяет backend, ошибка приходит с его текстом. Backend-маршруты —
-`GET /api/integrations/cosmetics/schema`, `POST /api/integrations/cosmetics/query`, `GET /api/integrations/cosmetics/rows/{row}`.
+`GET /api/integrations/cosmetics/schema`, `POST /api/integrations/cosmetics/query`, `GET /api/integrations/cosmetics/rows/{row}`
+и `POST /api/integrations/cosmetics/rows/get`. MCP передаёт выбор в JSON для POST и повторяемым параметром
+`column_uuids` для GET. Пустой список в GET передаётся как `column_uuids=`.
 
 ### Запись строк и колонок
 
@@ -139,7 +157,7 @@ time — `HH:MM`, datetime — `YYYY-MM-DDTHH:MM:00Z` (UTC), dictionary — сп
 | --- | --- |
 | `apply_batch(operations, dry_run)` | Неразрушающие операции: `create_columns` (в том числе формульные), `update_columns`, `pin_columns`, `reorder_columns`, `set_options`, `update_formulas`, `create_rows` со значениями ячеек, `rename_rows`, `set_cells`, `set_cells_where`. `destructiveHint=false` |
 | `apply_destructive_batch(operations, dry_run)` | `delete_rows`, `delete_rows_where`, `clear_cells_where`, `delete_columns`. `destructiveHint=true`, только по явной просьбе пользователя |
-| `get_cosmetics(rows)` | До 100 строк по UUID в порядке запроса (`readOnlyHint`) |
+| `get_cosmetics(rows, column_uuids?)` | До 100 строк по UUID в порядке запроса (`readOnlyHint`) |
 
 Пакет атомарный: одна транзакция под блокировкой пользователя, первая ошибка откатывает всё, текст начинается
 с «Операция #N (op)». Лимиты: 50 операций, 250 строк и 3000 ячеек, 50 колонок в операции, 500 вариантов справочника,

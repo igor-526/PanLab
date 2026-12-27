@@ -6,7 +6,6 @@ import {
   table,
   slug,
   formulaIssue,
-  totalSchema,
   type formulaType,
   type Settings,
   type Value,
@@ -15,6 +14,14 @@ import {
 const path = '/cosmetics'
 export function isWorkspaceUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.message === 'Воркспейс недоступен'
+}
+
+export function isColumnSelectionUnavailable(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.status === 400 &&
+    error.message === 'Колонка для отображения не найдена. Обновите таблицу'
+  )
 }
 
 function inWorkspace(endpoint: string, workspace?: string): string {
@@ -37,8 +44,11 @@ const types = {
   time: z.iso.time({ precision: -1 }),
 }
 const cosmetics = table
-  .extend({ formula_context: z.string().min(1), totals: z.array(totalSchema).default([]) })
-  .refine(({ columns, rows }) => {
+  .extend({
+    formula_context: z.string().min(1),
+    visible_column_uuids: z.array(z.uuid()).optional(),
+  })
+  .refine(({ columns, rows, visible_column_uuids }) => {
     const first = columns[0]
     if (
       first?.uuid !== '00000000-0000-0000-0000-000000000000' ||
@@ -56,11 +66,29 @@ const cosmetics = table
       new Set(columns.map((c) => c.uuid)).size !== columns.length
     )
       return false
-    const formulaKeys = new Set(columns.filter((c) => c.formula).map((c) => c.key))
-    if (rows.some((row) => Object.keys(row.formula_issues).some((key) => !formulaKeys.has(key))))
+    const selected = new Set(visible_column_uuids)
+    const visible = visible_column_uuids ? columns.filter((c) => selected.has(c.uuid)) : columns
+    if (
+      visible_column_uuids &&
+      (visible[0] !== first ||
+        visible.length !== visible_column_uuids.length ||
+        visible.some((c, index) => c.uuid !== visible_column_uuids[index]))
+    )
       return false
-    return columns.every((c) => {
-      if (c.formula && c.editable) return false
+    const keys = new Set(visible.map((c) => c.key))
+    const formulaKeys = new Set(visible.filter((c) => c.formula).map((c) => c.key))
+    if (
+      rows.some(
+        (row) =>
+          (visible_column_uuids &&
+            (Object.keys(row.values).some((key) => !keys.has(key)) ||
+              Object.keys(row.endpoints).some((key) => !keys.has(key)))) ||
+          Object.keys(row.formula_issues).some((key) => !formulaKeys.has(key)),
+      )
+    )
+      return false
+    if (columns.some((c) => c.formula && c.editable)) return false
+    return visible.every((c) => {
       const positions = new Map(c.options?.map(({ uuid }, index) => [uuid, index]))
       return rows.every((row) => {
         const value = row.values[c.key]
@@ -83,9 +111,16 @@ const cosmetics = table
     })
   })
 export type CosmeticsTable = z.infer<typeof cosmetics>
-/** Без поиска, фильтра, сортировки и итогов используется GET. */
+/** Без выбора колонок, поиска, фильтра, сортировки и итогов используется GET. */
 export function readTable(spec?: TableQuerySpec, offset = 0, workspace?: string) {
-  if (spec && (spec.search || spec.filter.groups.length || spec.sort.length || spec.totals?.length))
+  if (
+    spec &&
+    (spec.column_uuids ||
+      spec.search ||
+      spec.filter.groups.length ||
+      spec.sort.length ||
+      spec.totals?.length)
+  )
     return request(inWorkspace(path + '/query', workspace), cosmetics, {
       ...spec,
       pagination: { limit: pageSize, offset },

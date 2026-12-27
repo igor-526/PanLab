@@ -256,3 +256,121 @@ test('мобильный профиль выбирает воркспейс дл
   await expect(page.getByRole('searchbox')).toHaveValue('')
   expect(selected(page)).toBe(second)
 })
+
+test('выбор колонок хранится по воркспейсам и обновляется при изменении схемы', async ({
+  page,
+}) => {
+  await register(page)
+  const first = selected(page)!
+  const created = await page.request.post(api, { data: { name: 'Другой набор' } })
+  expect(created.status()).toBe(200)
+  const { uuid: second } = await created.json()
+  const endpoint = (suffix: string, workspace: string) =>
+    table + suffix + '?workspace_uuid=' + workspace
+  const style = { hint: '', align: 'left', bold: false, italic: false, underline: false }
+  for (const [workspace, titles] of [
+    [first, ['Объём', 'Цена', 'Марка']],
+    [second, ['Заметка']],
+  ] as const) {
+    expect(
+      (await page.request.post(endpoint('/rows', workspace), { data: { name: 'Крем' } })).status(),
+    ).toBe(204)
+    for (const title of titles) {
+      expect(
+        (
+          await page.request.post(endpoint('/columns', workspace), {
+            data: { title, type: 'text', header: style, cell: style, fill: null, editable: true },
+          })
+        ).status(),
+      ).toBe(204)
+    }
+  }
+
+  const columns = page.getByRole('dialog', { name: 'Колонки' })
+  const open = () => page.getByRole('button', { name: 'Колонки', exact: true }).click()
+  const checkbox = (name: string) => columns.getByRole('checkbox', { name, exact: true })
+  const menu = async (title: string, action: string) => {
+    await page.getByRole('button', { name: 'Меню колонки ' + title, exact: true }).click()
+    await page.getByRole('menuitem', { name: action }).click()
+  }
+  const switchTo = async (workspace: string) => {
+    const mobile = test.info().project.name === 'mobile'
+    if (mobile) await page.getByRole('link', { name: /^Профиль/ }).click()
+    await names(page).selectOption(workspace)
+    await expect.poll(() => selected(page)).toBe(workspace)
+    if (mobile) await page.getByRole('link', { name: 'Косметика' }).click()
+    await expect(page.getByRole('button', { name: 'Наименование, Крем' })).toBeVisible()
+  }
+  const apply = async (workspace: string) => {
+    const received = page.waitForResponse((response) => {
+      const url = new URL(response.url())
+      return (
+        url.pathname === table + '/query' && url.searchParams.get('workspace_uuid') === workspace
+      )
+    })
+    await columns.getByRole('button', { name: 'Применить' }).click()
+    const response = await received
+    expect(response.status()).toBe(200)
+    const data = await response.json()
+    expect(data.offset).toBe(0)
+    await expect(columns).toBeHidden()
+    return data
+  }
+
+  await page.reload()
+  await open()
+  await expect(checkbox('Наименование')).toBeDisabled()
+  await checkbox('Марка').uncheck()
+  const firstPage = await apply(first)
+  expect(firstPage.columns.map(({ title }: { title: string }) => title)).toEqual([
+    'Наименование',
+    'Объём',
+    'Цена',
+    'Марка',
+  ])
+  expect(firstPage.visible_column_uuids).toEqual(
+    firstPage.columns.slice(0, 3).map(({ uuid }: { uuid: string }) => uuid),
+  )
+  for (const field of ['values', 'endpoints'])
+    expect(Object.keys(firstPage.rows[0][field]).sort()).toEqual(
+      firstPage.columns
+        .slice(0, 3)
+        .map(({ key }: { key: string }) => key)
+        .sort(),
+    )
+  await expect(page.getByRole('button', { name: 'Меню колонки Марка' })).toHaveCount(0)
+  await switchTo(second)
+  await open()
+  await expect(checkbox('Заметка')).toBeChecked()
+  await checkbox('Заметка').uncheck()
+  const secondPage = await apply(second)
+  expect(secondPage.visible_column_uuids).toEqual([secondPage.columns[0].uuid])
+  await switchTo(first)
+  await expect(page.getByRole('button', { name: 'Меню колонки Объём' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Меню колонки Марка' })).toHaveCount(0)
+
+  await menu('Объём', 'Переименовать')
+  const edit = page.getByRole('dialog')
+  await edit.getByLabel('Название').fill('Объём упаковки')
+  await edit.getByRole('button', { name: 'Сохранить' }).click()
+  await expect(edit).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Меню колонки Объём упаковки' })).toBeVisible()
+  await open()
+  await expect(checkbox('Объём упаковки')).toBeChecked()
+  await expect(checkbox('Марка')).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(columns).toBeHidden()
+  await menu('Объём упаковки', 'Удалить колонку')
+  await edit.getByRole('button', { name: 'Удалить' }).click()
+  await expect(edit).toBeHidden()
+  await open()
+  await expect(checkbox('Объём упаковки')).toHaveCount(0)
+  await expect(checkbox('Цена')).toBeChecked()
+  await expect(checkbox('Марка')).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await switchTo(second)
+  await expect(page.getByRole('button', { name: 'Меню колонки Заметка' })).toHaveCount(0)
+  await switchTo(first)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Меню колонки Марка' })).toBeVisible()
+})

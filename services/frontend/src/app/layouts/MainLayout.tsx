@@ -1,13 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { BookOpen, Sparkles, UserRound } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { WorkspaceSelector } from '@/features/cosmetics'
+import { useState, type ReactNode } from 'react'
+import { ColumnSelections, WorkspaceSelector } from '@/features/cosmetics'
 import { Logo } from '@/ui/Logo'
 
 const sectionLink =
   'flex min-h-11 min-w-14 items-center justify-center gap-2 rounded-xl px-4 font-semibold hover:bg-muted aria-[current=page]:bg-accent md:min-h-10 md:rounded-[10px]'
 
 export function MainLayout({ name, children }: { name: string; children: ReactNode }) {
+  const columnSelections = useState<Record<string, string[] | undefined>>({})
   const initials = name
     .trim()
     .split(/\s+/)
@@ -54,7 +55,9 @@ export function MainLayout({ name, children }: { name: string; children: ReactNo
           </span>
         </Link>
       </nav>
-      <main className="min-h-0 flex-1 overflow-auto">{children}</main>
+      <main className="min-h-0 flex-1 overflow-auto">
+        <ColumnSelections value={columnSelections}>{children}</ColumnSelections>
+      </main>
     </div>
   )
 }

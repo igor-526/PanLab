@@ -152,6 +152,109 @@ async def test_single_row_and_errors(api: AsyncClient, other: AsyncClient, fille
     assert UUID(filled["a"])
 
 
+async def test_web_column_selection(cookie: AsyncClient, filled: dict[str, str]) -> None:
+    full = (await cookie.post(ROOT + "/query", json={})).json()
+    assert "visible_column_uuids" not in full
+    name, volume, zone, _, double = full["columns"]
+    assert any(double["key"] in row["formula_issues"] for row in full["rows"])
+    assert volume["key"] in full["rows"][0]["endpoints"]
+    for selection, expected in (
+        ([], [name]),
+        ([double["uuid"], zone["uuid"], NAME, zone["uuid"]], [name, zone, double]),
+    ):
+        response = await cookie.post(ROOT + "/query", json={"column_uuids": selection})
+        assert response.status_code == 200
+        result = response.json()
+        assert result["columns"] == full["columns"]
+        assert result["visible_column_uuids"] == [column["uuid"] for column in expected]
+        keys = {column["key"] for column in expected}
+        for row, original in zip(result["rows"], full["rows"], strict=True):
+            assert row["uuid"] == original["uuid"]
+            for field in ("values", "endpoints", "formula_issues"):
+                assert row[field] == {key: value for key, value in original[field].items() if key in keys}
+
+
+async def test_selected_columns_keep_calculations(cookie: AsyncClient, filled: dict[str, str]) -> None:
+    volume = filled["volume"]
+    await post(cookie, f"/rows/{filled['second']}/cells/{volume}", {"obem": 40})
+    query = {
+        "filter": {"groups": [{"conditions": [{"column": volume, "operator": "gt", "value": 0}]}]},
+        "sort": [{"column": volume, "direction": "desc"}],
+        "pagination": {"limit": 1, "offset": 1},
+        "totals": [{"column": volume, "function": "sum"}],
+    }
+    full = (await cookie.post(ROOT + "/query", json=query)).json()
+    double = full["columns"][4]
+    response = await cookie.post(ROOT + "/query", json={**query, "column_uuids": [double["uuid"]]})
+    assert response.status_code == 200
+    selected = response.json()
+    for key in ("total", "limit", "offset", "totals", "formula_context"):
+        assert selected[key] == full[key]
+    assert selected["total"] == 2 and selected["totals"][0]["value"] == 140
+    assert selected["rows"][0]["uuid"] == full["rows"][0]["uuid"] == filled["second"]
+    assert selected["rows"][0]["values"] == {"name": "Крем", double["key"]: 80}
+
+
+async def test_column_selection_rejects_foreign_and_unknown(
+    cookie: AsyncClient, other: AsyncClient, api: AsyncClient, filled: dict[str, str]
+) -> None:
+    await register(other, "foreign-column@example.com")
+    await post(other, "/columns", dict(BASE, title="Другая колонка", type="integer"))
+    foreign = (await other.get(ROOT)).json()["columns"][1]["uuid"]
+    workspace = (await cookie.post("https://panlab.example/api/workspaces", json={"name": "Другое"})).json()
+    await cookie.post(
+        ROOT + "/columns",
+        params={"workspace_uuid": workspace["uuid"]},
+        json=dict(BASE, title="Другая", type="integer"),
+    )
+    same_account = (await cookie.get(ROOT, params={"workspace_uuid": workspace["uuid"]})).json()["columns"][1]["uuid"]
+    headers = {"X-Integration-Token": filled["X-Integration-Token"]}
+    errors: list[str] = []
+    for column in (foreign, same_account, str(uuid4())):
+        response = await cookie.post(ROOT + "/query", json={"column_uuids": [column]})
+        integration = await api.get(
+            f"{INTEGRATION}/rows/{filled['first']}", headers=headers, params={"column_uuids": column}
+        )
+        assert response.status_code == integration.status_code == 400
+        assert response.json() == integration.json()
+        errors.append(response.json()["detail"])
+    assert len(set(errors)) == 1
+
+
+async def test_integration_column_selection(api: AsyncClient, filled: dict[str, str]) -> None:
+    headers = {"X-Integration-Token": filled["X-Integration-Token"]}
+    ids = [filled["second"], filled["first"]]
+    volume, zone = filled["volume"], filled["zone"]
+    schema = (await api.get(INTEGRATION + "/schema", headers=headers)).json()
+    full = (await api.post(INTEGRATION + "/query", json={}, headers=headers)).json()
+    for selection in ([], [zone, volume]):
+        page = await api.post(INTEGRATION + "/query", json={"column_uuids": selection}, headers=headers)
+        batch = await api.post(
+            INTEGRATION + "/rows/get", json={"rows": ids, "column_uuids": selection}, headers=headers
+        )
+        row = await api.get(
+            f"{INTEGRATION}/rows/{ids[0]}",
+            params=[("column_uuids", uuid) for uuid in selection or [""]],
+            headers=headers,
+        )
+        assert page.status_code == batch.status_code == row.status_code == 200
+        expected = [
+            {**item, "cells": {uuid: value for uuid, value in item["cells"].items() if uuid in selection}}
+            for item in full["rows"]
+        ]
+        by_id = {item["uuid"]: item for item in expected}
+        assert page.json() == {**full, "rows": expected}
+        assert batch.json()["rows"] == [by_id[uuid] for uuid in ids]
+        assert row.json() == by_id[ids[0]]
+        assert list(row.json()["cells"]) == ([volume, zone] if selection else [])
+    for bad in (["", volume], ["", ""], ["wrong"]):
+        response = await api.get(
+            f"{INTEGRATION}/rows/{ids[0]}", params=[("column_uuids", value) for value in bad], headers=headers
+        )
+        assert response.status_code == 400 and isinstance(response.json()["detail"], str)
+    assert (await api.get(INTEGRATION + "/schema", headers=headers)).json() == schema
+
+
 def test_openapi() -> None:
     schema = main.app.openapi()
 
@@ -161,6 +264,15 @@ def test_openapi() -> None:
 
     web = properties("/api/cosmetics/query")
     integration = properties("/api/integrations/cosmetics/query")
+    batch = properties("/api/integrations/cosmetics/rows/get")
+    assert batch["column_uuids"] == integration["column_uuids"]
+    single = schema["paths"]["/api/integrations/cosmetics/rows/{row}"]["get"]
+    selection = next(parameter for parameter in single["parameters"] if parameter["name"] == "column_uuids")
+    assert selection["in"] == "query" and not selection["required"]
+    assert selection["schema"]["anyOf"][0]["items"]["anyOf"] == [
+        {"type": "string", "format": "uuid"},
+        {"type": "string", "const": ""},
+    ]
     assert set(web) - set(integration) == {"search"}
     assert web["search"]["type"] == "string" and web["search"]["default"] == ""
     assert integration["totals"]["description"] == (

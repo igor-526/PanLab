@@ -18,11 +18,14 @@ class CosmeticRepository(IntegrationClient):
         response = await self._send("POST", f"{ROOT}/query", token, query.model_dump_json(exclude_none=False))
         return self._parse(response, CosmeticQueryResult)
 
-    async def rows(self, token: str, rows: list[UUID]) -> CosmeticRows:
-        body = RowIdsBody(rows=rows).model_dump_json()
+    async def rows(self, token: str, rows: list[UUID], column_uuids: list[UUID] | None = None) -> CosmeticRows:
+        body = RowIdsBody(rows=rows, column_uuids=column_uuids).model_dump_json()
         response = await self._send("POST", f"{ROOT}/rows/get", token, body)
         return self._parse(response, CosmeticRows)
 
-    async def row(self, token: str, row: UUID) -> CosmeticRow:
-        response = await self._send("GET", f"{ROOT}/rows/{row}", token)
+    async def row(self, token: str, row: UUID, column_uuids: list[UUID] | None = None) -> CosmeticRow:
+        params = None
+        if column_uuids is not None:
+            params = {"column_uuids": [str(column) for column in column_uuids] or [""]}
+        response = await self._send("GET", f"{ROOT}/rows/{row}", token, params=params)
         return self._parse(response, CosmeticRow)

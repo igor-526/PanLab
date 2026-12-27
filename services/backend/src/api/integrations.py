@@ -1,7 +1,8 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from pydantic import BeforeValidator
 
 from core.entities import User
 from core.schemas.api import (
@@ -58,6 +59,10 @@ router = APIRouter(
 )
 
 
+def _decode_columns(value: object) -> object:
+    return [] if value == [""] else value
+
+
 @router.get("/me")
 async def me(current: Annotated[tuple[User, UUID], Depends(integration_user)]) -> Profile:
     return ProfileService.view(*current)
@@ -85,8 +90,13 @@ async def cosmetic_row(
     row: UUID,
     workspace: Annotated[UUID, Depends(integration_workspace)],
     service: Annotated[CosmeticIntegrationService, Depends(get_cosmetic_integration_service)],
+    column_uuids: Annotated[
+        list[UUID] | None,
+        BeforeValidator(_decode_columns, json_schema_input_type=list[UUID | Literal[""]] | None),
+        Query(description="Повторяемый UUID колонки. Один пустой параметр оставляет только наименование"),
+    ] = None,
 ) -> IntegrationRow:
-    return await service.row(workspace, row)
+    return await service.row(workspace, row, column_uuids)
 
 
 @router.post("/cosmetics/rows/get")
@@ -95,7 +105,7 @@ async def cosmetic_rows(
     workspace: Annotated[UUID, Depends(integration_workspace)],
     service: Annotated[CosmeticIntegrationService, Depends(get_cosmetic_integration_service)],
 ) -> IntegrationRowList:
-    return await service.rows(workspace, data.rows)
+    return await service.rows(workspace, data.rows, data.column_uuids)
 
 
 @router.post("/cosmetics/batch")

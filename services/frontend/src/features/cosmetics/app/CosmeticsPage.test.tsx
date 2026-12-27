@@ -46,7 +46,7 @@ const error = () => HttpResponse.json({ detail: 'Ошибка операции' 
 function setup() {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <CosmeticsPage />
+      <CosmeticsPage onColumnSelection={vi.fn()} />
     </QueryClientProvider>,
   )
   return userEvent.setup()

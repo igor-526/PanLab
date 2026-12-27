@@ -15,6 +15,10 @@ GUIDES_HINT = "Call get_guide() with no topic to list the guides, get_guide(topi
 TABLE_WORKSPACE_HINT = (
     " Optional workspace_uuid selects a workspace for this call. Omit it to use the current primary workspace."
 )
+COLUMN_SELECTION_HINT = (
+    "Use column_uuids with UUIDs from get_table_schema to limit which columns are returned in cells. "
+    "Omit it for all cells or pass [] for empty cells. Each row always includes uuid and name."
+)
 WORKSPACE_RULE = (
     "Use the primary workspace by default. Call list_workspaces to identify an explicitly requested workspace, "
     "and clarify duplicate names. For any multi-step task, choose the workspace UUID once and pass it as "
@@ -45,6 +49,8 @@ Workflow:
 2. Read a guide before the task it covers. {GUIDES_HINT}
 3. For several rows, columns or options use apply_batch (read the batch guide), not one call per item.
 4. Verify the result with list_cosmetics, get_cosmetic or get_cosmetics.
+5. Limit cells in list_cosmetics, search_cosmetics, get_cosmetic or get_cosmetics when only certain values are needed.
+   {COLUMN_SELECTION_HINT}
 
 Guides:
 {topics}"""

@@ -48,6 +48,7 @@ SCHEMA = {
     ]
 }
 PATH = f"/t/{TOKEN}/mcp"
+COLUMN_SELECTION_TOOLS = {"list_cosmetics", "search_cosmetics", "get_cosmetic", "get_cosmetics"}
 
 
 def backend(request: httpx2.Request) -> httpx2.Response:
@@ -76,13 +77,19 @@ async def test_tools_listed_read_only(monkeypatch) -> None:
         http.state["handler"] = backend
         listed = (await call(http, PATH, rpc("tools/list"))).json()["result"]["tools"]
         by_name = {t["name"]: t for t in listed}
-        reading = {"whoami", "get_table_schema", "list_cosmetics", "search_cosmetics", "get_cosmetic"}
+        reading = {"whoami", "get_table_schema"} | COLUMN_SELECTION_TOOLS
         assert reading <= set(by_name)
         for name in reading:
             item = by_name[name]
             assert item["annotations"]["readOnlyHint"] is True and item["description"].isascii()
         filter_schema = by_name["search_cosmetics"]["inputSchema"]["properties"]
-        assert {"filter", "sort", "limit", "offset", "totals", "workspace_uuid"} == set(filter_schema)
+        assert {"filter", "sort", "limit", "offset", "totals", "workspace_uuid", "column_uuids"} == set(filter_schema)
+        for name in COLUMN_SELECTION_TOOLS:
+            item = by_name[name]
+            assert "column_uuids" in item["description"]
+            assert "column_uuids" in item["inputSchema"]["properties"]
+            assert "column_uuids" not in item["inputSchema"].get("required", [])
+        assert "column_uuids" not in by_name["get_table_schema"]["inputSchema"]["properties"]
         assert "FilterGroup" in json.dumps(by_name["search_cosmetics"]["inputSchema"])
         assert "FilterOperator" in json.dumps(by_name["search_cosmetics"]["inputSchema"])
         assert (
@@ -100,6 +107,67 @@ async def test_schema_and_resource(monkeypatch) -> None:
         assert json.loads(result["content"][0]["text"]) == SCHEMA
         resource = await call(http, PATH, rpc("resources/read", {"uri": "panlab://schema"}))
         assert json.loads(resource.json()["result"]["contents"][0]["text"]) == SCHEMA
+
+
+@pytest.mark.parametrize(
+    ("name", "method", "route", "arguments"),
+    [
+        ("list_cosmetics", "POST", "/query", {}),
+        ("search_cosmetics", "POST", "/query", {}),
+        ("get_cosmetic", "GET", f"/rows/{ROW['uuid']}", {"row": ROW["uuid"]}),
+        ("get_cosmetics", "POST", "/rows/get", {"rows": [ROW["uuid"]]}),
+    ],
+)
+@pytest.mark.parametrize("selection", ["all", "empty", "two"])
+async def test_reads_forward_column_selection(monkeypatch, name, method, route, arguments, selection) -> None:
+    workspace_uuid = str(UUID(int=100))
+    schema = {
+        "columns": [
+            *SCHEMA["columns"],
+            {**SCHEMA["columns"][0], "uuid": str(UUID(int=1)), "title": "Цена"},
+            {**SCHEMA["columns"][0], "uuid": str(UUID(int=2)), "title": "Объём"},
+        ]
+    }
+    all_cells = dict(zip((column["uuid"] for column in schema["columns"][1:]), [None, "10", "50"], strict=True))
+    calls = []
+
+    def spy(request):
+        calls.append(request)
+        if request.url.path.endswith("/schema"):
+            return httpx2.Response(200, json=schema)
+        row = {**ROW, "cells": expected_cells}
+        if route == "/query":
+            return httpx2.Response(200, json={"total": 1, "rows": [row]})
+        return httpx2.Response(200, json=row if method == "GET" else {"rows": [row]})
+
+    async with running(monkeypatch) as http:
+        http.state["handler"] = spy
+        workspace = {"workspace_uuid": workspace_uuid}
+        listed = await tool(http, "get_table_schema", workspace)
+        catalog = json.loads(listed["content"][0]["text"])
+        assert catalog == schema
+        selected = {"all": None, "empty": [], "two": [c["uuid"] for c in catalog["columns"][-2:]]}[selection]
+        expected_cells = {key: value for key, value in all_cells.items() if selected is None or key in selected}
+        columns = {} if selected is None else {"column_uuids": selected}
+
+        response = await tool(http, name, {**arguments, **workspace, **columns})
+        assert not response.get("isError"), response
+        result = json.loads(response["content"][0]["text"])
+        assert (result if method == "GET" else result["rows"][0]) == {**ROW, "cells": expected_cells}
+
+    schema_request, read_request = calls
+    assert schema_request.url.params.multi_items() == [("workspace_uuid", workspace_uuid)]
+    assert read_request.method == method
+    assert read_request.url.path == f"/api/integrations/cosmetics{route}"
+    assert read_request.url.params.get("workspace_uuid") == workspace_uuid
+    if method == "GET":
+        assert read_request.url.params.get_list("column_uuids") == ([] if selected is None else selected or [""])
+    else:
+        body = json.loads(read_request.content)
+        if selected is None:
+            assert "column_uuids" not in body
+        else:
+            assert body["column_uuids"] == selected
 
 
 async def test_pages_and_next_offset(monkeypatch) -> None:

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { useBlocker } from '@tanstack/react-router'
 import { useIsMutating, useQueryClient } from '@tanstack/react-query'
 import { LoaderCircle } from 'lucide-react'
@@ -6,6 +6,7 @@ import { Button } from '@/ui/primitives/Button'
 import { cosmeticsKey } from '../hooks/useCosmetics'
 import { useWorkspaces } from '../hooks/useWorkspaces'
 import { CosmeticsPage } from './CosmeticsPage'
+import { ColumnSelections } from './columnSelections'
 
 interface Props {
   workspace?: string
@@ -16,6 +17,7 @@ export const hasTableEditor = () => document.querySelector('[data-table-editor]'
 
 export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
   const [blocked, setBlocked] = useState(false)
+  const [columnSelections, setColumnSelections] = useContext(ColumnSelections)
   const { query } = useWorkspaces()
   const items = query.data?.workspaces
   const primary = items?.find(({ is_primary }) => is_primary)?.uuid
@@ -42,6 +44,12 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
   }, [workspace, primary, selectWorkspace])
   const refetch = query.refetch
   const onUnavailable = useCallback(() => void refetch(), [refetch])
+  const onColumnSelection = useCallback(
+    (uuids: string[] | undefined) => {
+      if (workspace) setColumnSelections((previous) => ({ ...previous, [workspace]: uuids }))
+    },
+    [workspace, setColumnSelections],
+  )
 
   if (!items) {
     return query.isError ? (
@@ -74,7 +82,13 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
         </div>
       )}
       {selected ? (
-        <CosmeticsPage key={workspace} workspace={workspace} onUnavailable={onUnavailable} />
+        <CosmeticsPage
+          key={workspace}
+          workspace={workspace}
+          onUnavailable={onUnavailable}
+          columnUuids={workspace ? columnSelections[workspace] : undefined}
+          onColumnSelection={onColumnSelection}
+        />
       ) : (
         workspace !== undefined && (
           <div role="alert" className="grid justify-items-start gap-2 px-3 py-5 sm:px-8">

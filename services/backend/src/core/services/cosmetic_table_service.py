@@ -214,9 +214,35 @@ class CosmeticTableService:
     async def columns(self, workspace: UUID) -> list[TableColumn]:
         return (await self._layout(workspace))[3]
 
-    async def row(self, workspace: UUID, row: UUID) -> CosmeticTable:
+    @staticmethod
+    def _visible(columns: list[TableColumn], column_uuids: list[UUID] | None) -> list[TableColumn] | None:
+        if column_uuids is None:
+            return None
+        selected = {*column_uuids, CosmeticColumnService.NAME_ID}
+        visible = [column for column in columns if column.uuid in selected]
+        if len(visible) != len(selected):
+            raise ClientError("Колонка для отображения не найдена. Обновите таблицу")
+        return visible
+
+    @staticmethod
+    def _project(rows: list[TableRow], visible: list[TableColumn] | None) -> list[TableRow]:
+        if visible is None:
+            return rows
+        keys = [column.key for column in visible]
+        return [
+            TableRow(
+                uuid=row.uuid,
+                values={key: row.values[key] for key in keys},
+                endpoints={key: row.endpoints[key] for key in keys if key in row.endpoints},
+                formula_issues={key: row.formula_issues[key] for key in keys if key in row.formula_issues},
+            )
+            for row in rows
+        ]
+
+    async def row(self, workspace: UUID, row: UUID, column_uuids: list[UUID] | None = None) -> CosmeticTable:
         """Одна строка в том же виде, что страница таблицы: колонки и единственная строка."""
         items, sources, plan, columns = await self._layout(workspace)
+        visible = self._visible(columns, column_uuids)
         stored = await self._rows.one(workspace, row)
         if stored is None:
             raise ClientError("Средство не найдено")
@@ -225,7 +251,8 @@ class CosmeticTableService:
             aggregates = self._aggregates(plan, await self._rows.all(workspace), items)
         return CosmeticTable(
             columns=columns,
-            rows=[self._row(stored, items, plan, aggregates)],
+            visible_column_uuids=[column.uuid for column in visible] if visible is not None else None,
+            rows=self._project([self._row(stored, items, plan, aggregates)], visible),
             total=1,
             limit=1,
             offset=0,
@@ -255,6 +282,7 @@ class CosmeticTableService:
         query = query or TableQuery()
         page = query.pagination
         items, sources, plan, columns = await self._layout(workspace)
+        visible = self._visible(columns, query.column_uuids)
         predicate = TableQueryService.predicate(query, columns, search=search)
         filtered = bool(search or query.filter.groups)
         # Пустой список проверяет правила сортировки до чтения строк.
@@ -290,7 +318,8 @@ class CosmeticTableService:
             rows = [self._row(row, items, plan) for row in stored]
         return CosmeticTable(
             columns=columns,
-            rows=rows,
+            visible_column_uuids=[column.uuid for column in visible] if visible is not None else None,
+            rows=self._project(rows, visible),
             total=total,
             limit=page.limit,
             offset=page.offset,

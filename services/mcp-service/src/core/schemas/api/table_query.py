@@ -77,3 +77,8 @@ class TableQuery(BaseSchema):
     filter: FilterSpec = Field(default_factory=FilterSpec, description="Фильтр по группам условий")
     sort: list[SortRule] = Field(default_factory=list, description="Правила сортировки по порядку")
     totals: list[TotalRule] = Field(default_factory=list, description="Итоги по всем строкам фильтра")
+    column_uuids: list[UUID] | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="Колонки для выдачи: null возвращает все ячейки, пустой список оставляет только наименование",
+    )

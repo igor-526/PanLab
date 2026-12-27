@@ -73,6 +73,9 @@ class TableQuery(BaseSchema):
     """Универсальный запрос к таблице: страница, фильтр и сортировка."""
 
     model_config = ConfigDict(extra="forbid")
+    column_uuids: list[UUID] | None = Field(
+        default=None, description="UUID видимых колонок, null для всех, пустой список для наименования"
+    )
     pagination: Pagination = Field(default_factory=Pagination, description="Границы страницы")
     filter: FilterSpec = Field(default_factory=FilterSpec, description="Фильтр по группам условий")
     sort: list[SortRule] = Field(
