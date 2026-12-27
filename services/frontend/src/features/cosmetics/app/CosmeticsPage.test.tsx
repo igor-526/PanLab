@@ -73,7 +73,7 @@ it('повторяет загрузку и позволяет создать п�
   const user = setup()
   expect(screen.getByRole('status')).toBeVisible()
   await user.click(await screen.findByText('Обновить таблицу'))
-  await user.click(await screen.findByText('Добавить средство'))
+  await user.click(await screen.findByRole('button', { name: 'Добавить средство' }))
   await user.type(screen.getByLabelText('Наименование'), 'Крем')
   await user.click(screen.getByText('Создать'))
   expect(await screen.findByText('Крем')).toBeVisible()

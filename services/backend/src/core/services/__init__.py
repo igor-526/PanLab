@@ -6,6 +6,7 @@ from .cosmetic_column_service import CosmeticColumnService
 from .cosmetic_integration_service import CosmeticIntegrationService
 from .cosmetic_service import CosmeticService
 from .cosmetic_table_service import CosmeticTableService
+from .filter_preset_service import FilterPresetService
 from .folder_service import FolderService
 from .formula_service import CompiledFormula, FormulaService
 from .integration_column_service import IntegrationColumnService
@@ -18,6 +19,7 @@ from .table_query_service import TableQueryService
 from .workspace_service import WorkspaceService
 
 __all__ = [
+    "FilterPresetService",
     "WorkspaceService",
     "CosmeticBatchService",
     "CosmeticColumnService",

@@ -1,4 +1,5 @@
 from .batch import BatchBody, RowIdsBody
+from .filter_preset import FilterPresetCreate, FilterPresetName
 from .table_query import (
     FilterCondition,
     FilterGroup,
@@ -25,6 +26,8 @@ from .write import (
 )
 
 __all__ = [
+    "FilterPresetCreate",
+    "FilterPresetName",
     "BatchBody",
     "RowIdsBody",
     "CellInput",

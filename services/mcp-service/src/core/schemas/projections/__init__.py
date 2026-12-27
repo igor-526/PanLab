@@ -10,10 +10,13 @@ from .cosmetics import (
     TableSchema,
     Total,
 )
+from .filter_preset import FilterPreset, FilterPresetList
 from .whoami import Whoami
 from .write import Aggregate, Created, Dependency, Done, FormulaChange, FormulaValidation, OptionList, PreviewRow
 
 __all__ = [
+    "FilterPreset",
+    "FilterPresetList",
     "BatchOperationResult",
     "BatchOptions",
     "BatchResult",

@@ -8,3 +8,10 @@ class ClientError(Exception):
 
 class UnauthorizedError(ClientError):
     """Отсутствие действительной авторизации или ошибка проверки пароля."""
+
+
+class FilterPresetNotFoundError(ClientError):
+    """Пресет не найден в запрошенном воркспейсе."""
+
+    def __init__(self) -> None:
+        super().__init__("Пресет не найден")

@@ -96,24 +96,23 @@ test('агрегаты, итоги при фильтре и цепочка фо�
   await dialog.getByRole('button', { name: 'Отмена', exact: true }).click()
 
   // Итоги видны только при фильтре и считаются по всем подходящим строкам.
-  await expect(page.getByRole('region', { name: 'Итоги по фильтру' })).toHaveCount(0)
+  await expect(page.getByRole('row', { name: 'Итоги по фильтру' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Фильтрация' }).click()
   await page.getByText('Добавить условие').click()
   await page.getByLabel('Колонка условия 1.1').selectOption('Цена')
   await page.getByLabel('Действие условия 1.1').selectOption({ index: 1 })
   await page.getByLabel('Значение условия 1.1').fill('1')
   await page.getByText('Применить', { exact: true }).click()
-  const totals = page.getByRole('region', { name: 'Итоги по фильтру' })
+  const totals = page.getByRole('row', { name: 'Итоги по фильтру' })
   await expect(totals).toBeVisible()
-  await totals.getByRole('button', { name: 'Выбрать итоги' }).click()
-  await totals.getByLabel('Цена').selectOption({ label: 'Сумма' })
-  await expect(totals).toContainText('Цена: Сумма')
+  await totals.getByRole('button', { name: 'Итог Цена, Не выбрано' }).click()
+  await page.getByRole('menuitemradio', { name: 'Сумма' }).click()
   await expect(totals).toContainText('460')
   expect(await data()).toBeTruthy()
 
   // Правка ячейки обновляет агрегатные и зависимые значения без ручной перезагрузки.
   await page.getByRole('button', { name: 'Сбросить фильтры и сортировку' }).click()
-  await expect(page.getByRole('region', { name: 'Итоги по фильтру' })).toHaveCount(0)
+  await expect(page.getByRole('row', { name: 'Итоги по фильтру' })).toHaveCount(0)
   const edited = await data()
   const priceKey = column(edited, 'Цена').key
   const first = edited.rows.find((item) => item.values.name === 'А')!

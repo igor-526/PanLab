@@ -38,6 +38,8 @@ export const totalFunctions = [
   'count',
   'count_distinct',
   'count_true',
+  'count_empty',
+  'count_false',
 ] as const
 export type TotalFunction = (typeof totalFunctions)[number]
 export interface TotalRule {
@@ -45,6 +47,7 @@ export interface TotalRule {
   function: TotalFunction
 }
 export interface TableQuerySpec {
+  preset_id?: string
   column_uuids?: string[]
   search?: string
   filter: { groups: FilterGroup[] }
@@ -63,6 +66,7 @@ export interface ConditionDraft {
   column: string
   operator: FilterOperator | ''
   value: string | string[]
+  savedValue?: FilterValue
 }
 export interface GroupDraft {
   id: string

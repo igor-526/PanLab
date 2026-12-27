@@ -66,12 +66,12 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
   }
 
   return (
-    <>
+    <div className="flex h-full min-h-0 flex-col">
       {blocked && (
         <div
           role="alert"
           data-workspace-switch
-          className="flex flex-wrap items-center gap-2 px-3 pt-3 text-destructive sm:px-8"
+          className="flex shrink-0 flex-wrap items-center gap-2 px-3 pt-3 text-destructive sm:px-8"
         >
           {pending
             ? 'Дождитесь завершения сохранения и повторите переход.'
@@ -97,6 +97,6 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
           </div>
         )
       )}
-    </>
+    </div>
   )
 }

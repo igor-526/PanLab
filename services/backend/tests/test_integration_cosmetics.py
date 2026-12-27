@@ -286,7 +286,10 @@ def test_openapi() -> None:
     for path in ("/schema", "/query", "/rows/{row}"):
         for method, operation in schema["paths"]["/api/integrations/cosmetics" + path].items():
             if method != "delete" and not (path == "/rows/{row}" and method == "post"):
-                assert set(operation["responses"]) <= {"200", "400", "401"}
+                expected = {"200", "400", "401"}
+                if path == "/query":
+                    expected.add("404")
+                assert set(operation["responses"]) <= expected
             assert operation["tags"] == ["Интеграции"]
 
 

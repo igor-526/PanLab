@@ -369,39 +369,57 @@ it('собирает условия из черновика и проверяе�
   ).toMatchObject({ ok: false })
 })
 
-it('показывает итоги только при фильтре и отправляет их вместе с условием', async () => {
-  const bodies: { totals?: unknown }[] = []
+it('показывает итоги только при фильтре и позволяет добавлять и удалять каждый итог', async () => {
+  const bodies: { totals?: { column: string; function: string }[] }[] = []
   server.use(
     http.get(api, () => HttpResponse.json(page(makeRows(1, 3), 3))),
     http.post(api + '/query', async ({ request }) => {
-      bodies.push((await request.json()) as { totals?: unknown })
+      bodies.push((await request.json()) as (typeof bodies)[number])
       return HttpResponse.json({
         ...page(makeRows(100, 1), 1),
-        totals: bodies.at(-1)?.totals
-          ? [{ column: volume.uuid, function: 'sum', value: 40, issue: null }]
-          : [],
+        totals: (bodies.at(-1)?.totals ?? []).map((rule) => ({
+          ...rule,
+          value: rule.function === 'sum' ? 40 : 20,
+          issue: null,
+        })),
       })
     }),
   )
   const user = setup()
   await screen.findByText('Средство 1')
-  expect(screen.queryByRole('region', { name: 'Итоги по фильтру' })).toBeNull()
+  expect(screen.queryByRole('row', { name: 'Итоги по фильтру' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Фильтрация' }))
   await user.click(screen.getByText('Добавить условие'))
   await user.selectOptions(select('Колонка условия 1.1'), 'Наименование')
   await user.selectOptions(select('Действие условия 1.1'), 'вхождение')
   await user.type(select('Значение условия 1.1'), 'ген')
   await user.click(screen.getByText('Применить'))
-  const totals = await screen.findByRole('region', { name: 'Итоги по фильтру' })
+  const totals = await screen.findByRole('row', { name: 'Итоги по фильтру' })
   expect(bodies[0]?.totals).toBeUndefined()
-  await user.click(within(totals).getByRole('button', { name: 'Выбрать итоги' }))
-  const choice = within(totals).getByLabelText('Объём')
-  expect(within(choice).queryByRole('option', { name: 'Число «Да»' })).toBeNull()
-  await user.selectOptions(choice, 'Сумма')
+  const choice = within(totals).getByRole('button', { name: 'Итог Объём, Не выбрано' })
+  await waitFor(() => expect(choice).toBeEnabled())
+  await user.click(choice)
+  expect(screen.queryByRole('menuitemradio', { name: 'Число «Да»' })).toBeNull()
+  expect(screen.getByRole('menuitemradio', { name: 'Пустых' })).toBeVisible()
+  await user.click(screen.getByRole('menuitemradio', { name: 'Сумма' }))
   expect(await within(totals).findByText('40')).toBeVisible()
   expect(bodies.at(-1)?.totals).toEqual([{ column: volume.uuid, function: 'sum' }])
+  await user.click(within(totals).getByRole('button', { name: 'Добавить итог Объём' }))
+  expect(screen.queryByRole('menuitemradio', { name: 'Сумма' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('menuitemradio', { name: 'Среднее' }))
+  expect(await within(totals).findByText('20')).toBeVisible()
+  expect(bodies.at(-1)?.totals).toEqual([
+    { column: volume.uuid, function: 'sum' },
+    { column: volume.uuid, function: 'avg' },
+  ])
+  await user.click(within(totals).getByRole('button', { name: 'Итог Объём, Сумма, 40' }))
+  await user.click(screen.getByRole('menuitemradio', { name: 'Не выбрано' }))
+  await waitFor(() =>
+    expect(bodies.at(-1)?.totals).toEqual([{ column: volume.uuid, function: 'avg' }]),
+  )
+  expect(within(totals).getByRole('button', { name: 'Итог Объём, Среднее, 20' })).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Сбросить фильтры и сортировку' }))
-  await waitFor(() => expect(screen.queryByRole('region', { name: 'Итоги по фильтру' })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole('row', { name: 'Итоги по фильтру' })).toBeNull())
 })
 
 it('не предлагает колонку с агрегатом в условиях фильтра', async () => {
@@ -466,7 +484,7 @@ it('ждёт секунду после последнего ввода и отм
   expect(post).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ search: '^средство', pagination: { limit: 50, offset: 0 } }),
   )
-  expect(screen.getByText('Итоги по фильтру')).toBeVisible()
+  expect(screen.getByRole('row', { name: 'Итоги по фильтру' })).toBeVisible()
 
   vi.useFakeTimers()
   try {
@@ -588,4 +606,142 @@ it('догружает страницы нового поиска и игнор�
   ])
   expect(screen.queryByText('Средство 2')).not.toBeInTheDocument()
   expect(screen.getByText('Средство 150')).toBeVisible()
+})
+
+it('восстанавливает пресет и сохраняет его копию без поиска и пагинации', async () => {
+  const preset = {
+    uuid: crypto.randomUUID(),
+    name: 'Уход',
+    filter: {
+      groups: [
+        {
+          logic: null,
+          conditions: [{ logic: null, column: volume.uuid, operator: 'gte', value: 5 }],
+        },
+      ],
+    },
+    sort: [{ column: zone.uuid, direction: 'desc' }],
+    column_uuids: [zone.uuid, volume.uuid],
+    totals: [{ column: volume.uuid, function: 'sum' }],
+  }
+  let listed = true
+  const query = vi.fn()
+  const create = vi.fn()
+  const rename = vi.fn()
+  const remove = vi.fn()
+  server.use(
+    http.get(api, () => HttpResponse.json(page(makeRows(1, 1), 1))),
+    http.get(api + '/presets', () =>
+      HttpResponse.json(listed ? [{ uuid: preset.uuid, name: preset.name }] : []),
+    ),
+    http.get(api + '/presets/' + preset.uuid, () => HttpResponse.json(preset)),
+    http.post(api + '/presets', async ({ request }) => {
+      create(await request.json())
+      return HttpResponse.json({ uuid: crypto.randomUUID() })
+    }),
+    http.post(api + '/presets/' + preset.uuid, async ({ request }) => {
+      const body = (await request.json()) as { name: string }
+      rename(body)
+      preset.name = body.name
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.delete(api + '/presets/' + preset.uuid, () => {
+      remove()
+      listed = false
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post(api + '/query', async ({ request }) => {
+      query(await request.json())
+      return HttpResponse.json({
+        ...page(makeRows(2, 1), 1),
+        visible_column_uuids: [name.uuid, ...preset.column_uuids],
+        totals: [{ ...preset.totals[0], value: 40, issue: null }],
+      })
+    }),
+  )
+  const user = setup()
+  const button = (name: string) => screen.getByRole('button', { name })
+  const picker = () => screen.getByRole('button', { name: /^Пресеты/ })
+  await screen.findByText('Средство 1')
+  const search = screen.getByRole('searchbox')
+  await user.type(search, '^крем')
+  await user.click(picker())
+  await user.click(await screen.findByRole('button', { name: 'Уход' }))
+  await screen.findByText('Средство 2')
+  expect(search).toHaveValue('')
+  expect(query).toHaveBeenCalledExactlyOnceWith({
+    preset_id: preset.uuid,
+    pagination: { limit: 50, offset: 0 },
+  })
+  expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+    'Наименование',
+    'Зона',
+    'Объём',
+  ])
+  expect(button('Итог Объём, Сумма, 40')).toBeVisible()
+  await user.click(button('Сортировка'))
+  expect(screen.getByLabelText('Направление 1')).toHaveValue('desc')
+  await user.keyboard('{Escape}')
+  await user.click(button('Фильтрация'))
+  expect(screen.getByLabelText('Значение условия 1.1')).toHaveValue('5')
+  await user.clear(screen.getByLabelText('Значение условия 1.1'))
+  await user.type(screen.getByLabelText('Значение условия 1.1'), '9')
+  await user.click(button('Применить'))
+  await waitFor(() =>
+    expect(query).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        filter: {
+          groups: [
+            {
+              logic: null,
+              conditions: [{ logic: null, column: volume.uuid, operator: 'gte', value: 9 }],
+            },
+          ],
+        },
+      }),
+    ),
+  )
+  expect(query.mock.lastCall?.[0]).not.toHaveProperty('preset_id')
+  await user.type(search, 'новый поиск')
+  await user.click(picker())
+  await user.click(button('Сохранить пресет'))
+  const nameInput = screen.getByRole('textbox', { name: 'Название' })
+  await user.type(nameInput, 'уХоД')
+  await user.click(button('Сохранить'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('уже существует')
+  await user.clear(nameInput)
+  await user.type(nameInput, '  Другая выборка  ')
+  await user.click(button('Сохранить'))
+  await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+  expect(create.mock.lastCall?.[0]).toEqual({
+    name: 'Другая выборка',
+    filter: query.mock.calls[1]?.[0].filter,
+    sort: preset.sort,
+    column_uuids: [name.uuid, ...preset.column_uuids],
+    totals: preset.totals,
+  })
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  await user.click(picker())
+  await user.click(button('Переименовать пресет Уход'))
+  const renameInput = screen.getByRole('textbox', { name: 'Название' })
+  await user.clear(renameInput)
+  await user.type(renameInput, 'Утро')
+  await user.click(button('Сохранить'))
+  await waitFor(() => expect(rename).toHaveBeenCalledExactlyOnceWith({ name: 'Утро' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  await user.click(picker())
+  await user.click(await screen.findByRole('button', { name: 'Удалить пресет Утро' }))
+  await user.click(button('Отмена'))
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(picker())
+  await user.click(button('Удалить пресет Утро'))
+  await user.click(button('Удалить'))
+  await waitFor(() => expect(remove).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  await user.click(picker())
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Утро' })).not.toBeInTheDocument(),
+  )
 })

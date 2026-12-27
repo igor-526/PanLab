@@ -9,10 +9,13 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
-from core.exceptions import ClientError, UnauthorizedError
+from core.exceptions import ClientError, FilterPresetNotFoundError, UnauthorizedError
 from core.schemas.api import ErrorResponse
 
 logger = logging.getLogger(__name__)
+PRESET_NOT_FOUND: dict[int | str, dict[str, Any]] = {
+    404: {"model": ErrorResponse, "description": "Пресет недоступен в выбранном воркспейсе"}
+}
 
 
 class Application(FastAPI):
@@ -31,7 +34,10 @@ class Application(FastAPI):
 
 
 def error_response(error: ClientError) -> JSONResponse:
-    status = 401 if isinstance(error, UnauthorizedError) else 400
+    if isinstance(error, FilterPresetNotFoundError):
+        status = 404
+    else:
+        status = 401 if isinstance(error, UnauthorizedError) else 400
     return JSONResponse(ErrorResponse(detail=error.detail).model_dump(), status_code=status)
 
 

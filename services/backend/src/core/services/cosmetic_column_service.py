@@ -8,6 +8,7 @@ from core.exceptions import ClientError
 from core.protocols.repositories import CosmeticColumnRepositoryProtocol, CosmeticRepositoryProtocol
 from core.schemas.api import ColumnKey, ColumnSettings, FormulaDraft
 
+from .filter_preset_service import FilterPresetService
 from .formula_service import CompiledFormula, FormulaPlan, FormulaService
 
 
@@ -24,8 +25,12 @@ class CosmeticColumnService:
         )
     )
 
-    def __init__(self, columns: CosmeticColumnRepositoryProtocol) -> None:
+    def __init__(self, columns: CosmeticColumnRepositoryProtocol, presets: FilterPresetService) -> None:
         self._columns = columns
+        self._presets = presets
+
+    async def lock_schema(self, workspace: UUID) -> None:
+        await self._presets.lock_workspace(workspace)
 
     @classmethod
     def _key(cls, title: str, columns: list[CosmeticColumn], current: CosmeticColumn | None = None) -> str:
@@ -153,6 +158,7 @@ class CosmeticColumnService:
     async def change(
         self, workspace: UUID, column: UUID, data: ColumnSettings, rows: CosmeticRepositoryProtocol
     ) -> None:
+        await self.lock_schema(workspace)
         current = await self._columns.get_for_update(workspace, column)
         if current is None:
             raise ClientError("Колонка не найдена")
@@ -189,6 +195,8 @@ class CosmeticColumnService:
                     changes[row] = [next(key for key in ordered if key in selected)]
             await rows.update_column_values(workspace, column, changes)
         await self._columns.update(workspace, item)
+        if removed:
+            await self._presets.clean_column(workspace, column, removed)
 
     async def reorder(self, workspace: UUID, uuids: list[UUID]) -> None:
         columns = await self._columns.all(workspace)
@@ -201,6 +209,7 @@ class CosmeticColumnService:
             raise ClientError("Колонка не найдена")
 
     async def delete(self, workspace: UUID, column: UUID) -> None:
+        await self.lock_schema(workspace)
         columns = await self._columns.all(workspace)
         self._find(columns, column)
         plan = self.formula_plan(columns, self.formula_sources(columns))
@@ -210,3 +219,4 @@ class CosmeticColumnService:
             raise ClientError(f"Колонка используется в формулах {names}. Сначала измените или удалите эти формулы")
         if not await self._columns.delete(workspace, column):
             raise ClientError("Колонка не найдена")
+        await self._presets.clean_column(workspace, column)

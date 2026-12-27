@@ -55,7 +55,7 @@
 | `whoami` | Владелец токена и UUID его основного воркспейса |
 | `get_table_schema` | Колонки таблицы: `uuid`, `title`, `type`, `editable`, `pinned`, `multiple`, `options` (`{uuid, label}`), `formula`. Вызывать первым для выбранной таблицы. Ресурс `panlab://schema` читает основной воркспейс |
 | `list_cosmetics(limit, offset, column_uuids?)` | Страница строк без фильтра, `limit` 1–100 (по умолчанию 50), `offset` ≥ 0 |
-| `search_cosmetics(filter, sort, limit, offset, totals, column_uuids?)` | Фильтр (до 10 групп, до 20 условий) и сортировка (до 5 правил), структура как у `TableQuery` backend. `totals` (до 10 пар `{column, function}`) возвращает `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `count_true` по всем строкам фильтра, без фильтра отказ |
+| `search_cosmetics(filter, sort, limit, offset, totals, column_uuids?, preset_id?)` | Выборка по фильтру или по сохранённому пресету, с независимой пагинацией |
 | `get_cosmetic(row, column_uuids?)` | Одна строка по UUID |
 
 ### Воркспейсы
@@ -124,10 +124,43 @@
  "sort": [{"column": "00000000-0000-0000-0000-000000000000", "direction": "asc"}]}
 ```
 
+В прямом запросе `search_cosmetics` можно передать до 10 групп по 20 условий, до 5 правил сортировки и до 10 пар
+`{column, function}` в `totals`. Итоги рассчитываются по всей отфильтрованной выборке. Они доступны при активном
+фильтре. Функции: `sum`, `avg`, `min`, `max`, `count`, `count_distinct`, `count_empty`, `count_true`, `count_false`.
+Последние две считают логические значения, `count_empty` считает незаполненные ячейки.
+
 Границы `limit` и `offset` проверяет backend, ошибка приходит с его текстом. Backend-маршруты —
 `GET /api/integrations/cosmetics/schema`, `POST /api/integrations/cosmetics/query`, `GET /api/integrations/cosmetics/rows/{row}`
 и `POST /api/integrations/cosmetics/rows/get`. MCP передаёт выбор в JSON для POST и повторяемым параметром
 `column_uuids` для GET. Пустой список в GET передаётся как `column_uuids=`.
+
+### Пресеты таблицы
+
+| Инструмент | Назначение |
+| --- | --- |
+| `list_filter_presets()` | Список `{presets: [{uuid, name}]}` выбранного пространства |
+| `get_filter_preset(preset_id)` | Снимок `{uuid, name, filter, sort, column_uuids, totals}` |
+| `create_filter_preset(name, filter?, sort?, column_uuids?, totals?)` | Сохранить снимок и вернуть `{uuid}` |
+| `rename_filter_preset(preset_id, name)` | Изменить имя и вернуть `{ok: true}` |
+| `delete_filter_preset(preset_id)` | Удалить пресет по явной просьбе пользователя и вернуть `{ok: true}` |
+
+Выберите воркспейс и найдите пресет по имени через `list_filter_presets`. Для повторных вызовов используйте один
+`workspace_uuid`. Передайте найденный UUID в `preset_id` инструмента `search_cosmetics`. Из аргументов выборки
+действуют только `limit` и `offset`. Для следующей страницы передайте тот же `preset_id` и `next_offset` предыдущего ответа.
+
+```json
+{"preset_id": "10000000-0000-4000-8000-000000000003", "limit": 5, "offset": 5}
+```
+
+Чтобы сохранить новый вид таблицы, передайте условия, сортировки, колонки в порядке отображения и итоги
+в `create_filter_preset`. Для сохранения ограничения по наименованию используйте обычное условие с нулевым UUID.
+Пресет с пустым или отсутствующим `column_uuids` включает все колонки. Для сохранения только наименования
+передайте список из одного нулевого UUID. Имя после обрезки крайних пробелов должно содержать от 1 до 63 символов
+и быть уникальным в воркспейсе без учёта регистра. Для изменения настроек прочитайте снимок и сохраните новый пресет.
+
+Маршруты интеграционного API расположены под `/api/integrations/cosmetics/presets`. `GET` и `POST` на этом пути
+получают список и создают пресет. `GET`, `POST` и `DELETE` на `/presets/{preset_id}` читают снимок, принимают новое
+имя и удаляют запись. Для недоступного пресета инструменты возвращают сообщение backend из ответа 404.
 
 ### Запись строк и колонок
 

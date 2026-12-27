@@ -64,21 +64,31 @@ class TotalRule(BaseSchema):
 
     model_config = ConfigDict(extra="forbid")
     column: UUID = Field(default=..., description="UUID колонки из get_table_schema, без агрегатов в формуле")
-    function: Literal["sum", "avg", "min", "max", "count", "count_distinct", "count_true"] = Field(
-        default=..., description="sum и avg для чисел, min и max для чисел, текста и дат, count_true для boolean"
-    )
+    function: Literal[
+        "sum", "avg", "min", "max", "count", "count_distinct", "count_true", "count_empty", "count_false"
+    ] = Field(default=..., description="Функция итога, допустимая для типа колонки")
 
 
-class TableQuery(BaseSchema):
-    """Тело запроса строк к backend."""
+class TableSelection(BaseSchema):
+    """Фильтр, сортировка, колонки и итоги для выборки или пресета."""
 
     model_config = ConfigDict(extra="forbid")
-    pagination: Pagination = Field(default=..., description="Границы страницы")
     filter: FilterSpec = Field(default_factory=FilterSpec, description="Фильтр по группам условий")
     sort: list[SortRule] = Field(default_factory=list, description="Правила сортировки по порядку")
     totals: list[TotalRule] = Field(default_factory=list, description="Итоги по всем строкам фильтра")
     column_uuids: list[UUID] | None = Field(
         default=None,
         exclude_if=lambda value: value is None,
-        description="Колонки для выдачи: null возвращает все ячейки, пустой список оставляет только наименование",
+        description="UUID видимых колонок, значение null означает все колонки",
+    )
+
+
+class TableQuery(TableSelection):
+    """Страница прямой выборки или выборки по пресету."""
+
+    pagination: Pagination = Field(default=..., description="Границы страницы")
+    preset_id: UUID | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+        description="UUID пресета. При указании пресета учитываются только границы страницы",
     )

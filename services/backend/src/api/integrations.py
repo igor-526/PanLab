@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from pydantic import BeforeValidator
 
+from api.http_errors import PRESET_NOT_FOUND
 from core.entities import User
 from core.schemas.api import (
     BatchRequest,
@@ -12,6 +13,10 @@ from core.schemas.api import (
     ColumnPin,
     CosmeticName,
     ErrorResponse,
+    FilterPresetCreate,
+    FilterPresetDetail,
+    FilterPresetInfo,
+    FilterPresetName,
     IntegrationCellInput,
     IntegrationColumnCreate,
     IntegrationColumnUpdate,
@@ -36,6 +41,8 @@ from core.services import (
     CosmeticColumnService,
     CosmeticIntegrationService,
     CosmeticService,
+    CosmeticTableService,
+    FilterPresetService,
     IntegrationColumnService,
     IntegrationFormulaService,
     ProfileService,
@@ -47,6 +54,8 @@ from depends.services import (
     get_cosmetic_column_service,
     get_cosmetic_integration_service,
     get_cosmetic_service,
+    get_cosmetic_table_service,
+    get_filter_preset_service,
     get_integration_column_service,
     get_integration_formula_service,
 )
@@ -76,7 +85,7 @@ async def cosmetics_schema(
     return await service.schema(workspace)
 
 
-@router.post("/cosmetics/query")
+@router.post("/cosmetics/query", responses=PRESET_NOT_FOUND)
 async def query_cosmetics(
     data: TableQuery,
     workspace: Annotated[UUID, Depends(integration_workspace)],
@@ -248,3 +257,49 @@ async def validate_formula(
     service: Annotated[IntegrationFormulaService, Depends(get_integration_formula_service)],
 ) -> IntegrationFormulaValidation:
     return await service.validate(workspace, data)
+
+
+@router.get("/cosmetics/presets")
+async def list_filter_presets(
+    workspace: Annotated[UUID, Depends(integration_workspace)],
+    service: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
+) -> list[FilterPresetInfo]:
+    return await service.list_presets(workspace)
+
+
+@router.post("/cosmetics/presets")
+async def create_filter_preset(
+    data: FilterPresetCreate,
+    workspace: Annotated[UUID, Depends(integration_workspace_for_update)],
+    service: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
+    table: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
+) -> IntegrationCreated:
+    return IntegrationCreated(uuid=await service.create(workspace, data, table.validate_selection))
+
+
+@router.get("/cosmetics/presets/{preset_id}", responses=PRESET_NOT_FOUND)
+async def get_filter_preset(
+    preset_id: UUID,
+    workspace: Annotated[UUID, Depends(integration_workspace)],
+    service: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
+) -> FilterPresetDetail:
+    return await service.get(workspace, preset_id)
+
+
+@router.post("/cosmetics/presets/{preset_id}", status_code=204, responses=PRESET_NOT_FOUND)
+async def rename_filter_preset(
+    preset_id: UUID,
+    data: FilterPresetName,
+    workspace: Annotated[UUID, Depends(integration_workspace_for_update)],
+    service: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
+) -> None:
+    await service.rename(workspace, preset_id, data.name)
+
+
+@router.delete("/cosmetics/presets/{preset_id}", status_code=204, responses=PRESET_NOT_FOUND)
+async def delete_filter_preset(
+    preset_id: UUID,
+    workspace: Annotated[UUID, Depends(integration_workspace_for_update)],
+    service: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
+) -> None:
+    await service.delete(workspace, preset_id)

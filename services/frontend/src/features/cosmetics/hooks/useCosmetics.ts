@@ -23,7 +23,7 @@ export function useCosmetics(spec: TableQuerySpec, workspace?: string) {
   const client = useQueryClient()
   const query = useInfiniteQuery({
     queryKey: readKey(spec, workspace),
-    queryFn: ({ pageParam }) => run(() => readTable(spec, pageParam, workspace)),
+    queryFn: ({ pageParam, signal }) => run(() => readTable(spec, pageParam, workspace, signal)),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => {
       const loaded = pages.reduce((sum, page) => sum + page.rows.length, 0)

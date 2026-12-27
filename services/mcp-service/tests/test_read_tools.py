@@ -83,7 +83,8 @@ async def test_tools_listed_read_only(monkeypatch) -> None:
             item = by_name[name]
             assert item["annotations"]["readOnlyHint"] is True and item["description"].isascii()
         filter_schema = by_name["search_cosmetics"]["inputSchema"]["properties"]
-        assert {"filter", "sort", "limit", "offset", "totals", "workspace_uuid", "column_uuids"} == set(filter_schema)
+        arguments = {"filter", "sort", "limit", "offset", "totals", "workspace_uuid", "column_uuids", "preset_id"}
+        assert arguments == set(filter_schema)
         for name in COLUMN_SELECTION_TOOLS:
             item = by_name[name]
             assert "column_uuids" in item["description"]

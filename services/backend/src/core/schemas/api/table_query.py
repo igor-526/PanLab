@@ -1,7 +1,7 @@
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, model_validator
 
 from core.entities import FilterOperator, LogicOperator, SortDirection
 from core.schemas.baseschema import BaseSchema
@@ -64,19 +64,18 @@ class TotalRule(BaseSchema):
 
     model_config = ConfigDict(extra="forbid")
     column: UUID = Field(default=..., description="UUID колонки без агрегатов в формуле")
-    function: Literal["sum", "avg", "min", "max", "count", "count_distinct", "count_true"] = Field(
-        default=..., description="Функция итога, допустимая для типа колонки"
-    )
+    function: Literal[
+        "sum", "avg", "min", "max", "count", "count_distinct", "count_true", "count_empty", "count_false"
+    ] = Field(default=..., description="Функция итога, допустимая для типа колонки")
 
 
-class TableQuery(BaseSchema):
-    """Универсальный запрос к таблице: страница, фильтр и сортировка."""
+class TableSelection(BaseSchema):
+    """Настройки выборки таблицы без пагинации и поиска."""
 
     model_config = ConfigDict(extra="forbid")
     column_uuids: list[UUID] | None = Field(
         default=None, description="UUID видимых колонок, null для всех, пустой список для наименования"
     )
-    pagination: Pagination = Field(default_factory=Pagination, description="Границы страницы")
     filter: FilterSpec = Field(default_factory=FilterSpec, description="Фильтр по группам условий")
     sort: list[SortRule] = Field(
         default_factory=list, max_length=5, description="Правила сортировки по порядку без повторов колонок"
@@ -86,3 +85,19 @@ class TableQuery(BaseSchema):
         max_length=10,
         description="Итоги колонок по всем строкам фильтра, допустимы только при активном фильтре",
     )
+
+
+class TableQuery(TableSelection):
+    """Запрос настроенной выборки или страницы сохранённого пресета."""
+
+    pagination: Pagination = Field(default_factory=Pagination, description="Границы страницы")
+    preset_id: UUID | None = Field(
+        default=None, description="UUID пресета. При его указании из тела запроса учитывается только страница"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def apply_preset_precedence(cls, data: Any) -> Any:
+        if isinstance(data, dict) and data.get("preset_id") is not None:
+            return {key: data[key] for key in ("preset_id", "pagination") if key in data}
+        return data

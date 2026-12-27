@@ -12,6 +12,8 @@ import {
 } from '@/types/table'
 
 const path = '/cosmetics'
+export const nameColumnUuid = '00000000-0000-0000-0000-000000000000'
+
 export function isWorkspaceUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.message === 'Воркспейс недоступен'
 }
@@ -24,7 +26,7 @@ export function isColumnSelectionUnavailable(error: unknown): boolean {
   )
 }
 
-function inWorkspace(endpoint: string, workspace?: string): string {
+export function inWorkspace(endpoint: string, workspace?: string): string {
   if (!workspace) return endpoint
   return (
     endpoint +
@@ -51,7 +53,7 @@ const cosmetics = table
   .refine(({ columns, rows, visible_column_uuids }) => {
     const first = columns[0]
     if (
-      first?.uuid !== '00000000-0000-0000-0000-000000000000' ||
+      first?.uuid !== nameColumnUuid ||
       first.key !== 'name' ||
       first.type !== 'text' ||
       !first.pinned ||
@@ -70,9 +72,9 @@ const cosmetics = table
     const visible = visible_column_uuids ? columns.filter((c) => selected.has(c.uuid)) : columns
     if (
       visible_column_uuids &&
-      (visible[0] !== first ||
-        visible.length !== visible_column_uuids.length ||
-        visible.some((c, index) => c.uuid !== visible_column_uuids[index]))
+      (visible_column_uuids[0] !== first.uuid ||
+        selected.size !== visible_column_uuids.length ||
+        visible.length !== selected.size)
     )
       return false
     const keys = new Set(visible.map((c) => c.key))
@@ -112,7 +114,24 @@ const cosmetics = table
   })
 export type CosmeticsTable = z.infer<typeof cosmetics>
 /** Без выбора колонок, поиска, фильтра, сортировки и итогов используется GET. */
-export function readTable(spec?: TableQuerySpec, offset = 0, workspace?: string) {
+export function readTable(
+  spec?: TableQuerySpec,
+  offset = 0,
+  workspace?: string,
+  signal?: AbortSignal,
+) {
+  const pagination = { limit: pageSize, offset }
+  if (spec?.preset_id)
+    return request(
+      inWorkspace(path + '/query', workspace),
+      cosmetics,
+      {
+        preset_id: spec.preset_id,
+        pagination,
+      },
+      'POST',
+      signal,
+    )
   if (
     spec &&
     (spec.column_uuids ||
@@ -121,16 +140,25 @@ export function readTable(spec?: TableQuerySpec, offset = 0, workspace?: string)
       spec.sort.length ||
       spec.totals?.length)
   )
-    return request(inWorkspace(path + '/query', workspace), cosmetics, {
-      ...spec,
-      pagination: { limit: pageSize, offset },
-    })
+    return request(
+      inWorkspace(path + '/query', workspace),
+      cosmetics,
+      {
+        ...spec,
+        pagination,
+      },
+      'POST',
+      signal,
+    )
   return request(
     inWorkspace(
       path + '?' + new URLSearchParams({ limit: String(pageSize), offset: String(offset) }),
       workspace,
     ),
     cosmetics,
+    undefined,
+    'GET',
+    signal,
   )
 }
 type FormulaWrite = { expression: string; context: string; revision?: number }

@@ -7,6 +7,7 @@ from core.protocols.repositories import (
     ArticleRepositoryProtocol,
     CosmeticColumnRepositoryProtocol,
     CosmeticRepositoryProtocol,
+    FilterPresetRepositoryProtocol,
     FolderRepositoryProtocol,
     IntegrationTokenRepositoryProtocol,
     UserRepositoryProtocol,
@@ -15,6 +16,7 @@ from core.protocols.repositories import (
 from repositories.article_repository import ArticleRepository
 from repositories.cosmetic_column_repository import CosmeticColumnRepository
 from repositories.cosmetic_repository import CosmeticRepository
+from repositories.filter_preset_repository import FilterPresetRepository
 from repositories.folder_repository import FolderRepository
 from repositories.integration_token_repository import IntegrationTokenRepository
 from repositories.user_repository import UserRepository
@@ -58,3 +60,9 @@ def get_integration_tokens(
     session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> IntegrationTokenRepositoryProtocol:
     return IntegrationTokenRepository(session)
+
+
+def get_filter_presets(
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
+) -> FilterPresetRepositoryProtocol:
+    return FilterPresetRepository(session)

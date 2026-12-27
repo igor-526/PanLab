@@ -137,13 +137,13 @@ test('вкладки сохраняют выбранную таблицу, ос�
     const firstRequested = loading.waitForRequest((request) => matchesTable(new URL(request.url())))
     await loading.goto('/cosmetics?workspace=' + first)
     await firstRequested
-    await names(loading).selectOption(second)
-    const firstResponse = loading.waitForResponse((response) => {
-      const url = new URL(response.url())
+    const firstCanceled = loading.waitForEvent('requestfailed', (request) => {
+      const url = new URL(request.url())
       return matchesTable(url) && url.searchParams.get('workspace_uuid') === first
     })
+    await names(loading).selectOption(second)
+    await firstCanceled
     releaseFirst()
-    expect((await firstResponse).status()).toBe(200)
     await expect(loading.getByText('Крем для рук')).toHaveCount(0)
     releaseSecond()
     await expect(loading.getByText('Пока нет средств')).toBeVisible()

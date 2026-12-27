@@ -304,4 +304,7 @@ def test_openapi_write() -> None:
     for path, methods in schema["paths"].items():
         if path.startswith("/api/integrations/cosmetics"):
             for operation in methods.values():
-                assert set(operation["responses"]) <= {"200", "204", "400", "401"}
+                expected = {"200", "204", "400", "401"}
+                if path.endswith(("/query", "/presets/{preset_id}")):
+                    expected.add("404")
+                assert set(operation["responses"]) <= expected

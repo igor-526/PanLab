@@ -15,7 +15,8 @@ class CosmeticRepository(IntegrationClient):
         return self._parse(response, TableSchema)
 
     async def query(self, token: str, query: TableQuery) -> CosmeticQueryResult:
-        response = await self._send("POST", f"{ROOT}/query", token, query.model_dump_json(exclude_none=False))
+        include = {"preset_id", "pagination"} if query.preset_id is not None else None
+        response = await self._send("POST", f"{ROOT}/query", token, query.model_dump_json(include=include))
         return self._parse(response, CosmeticQueryResult)
 
     async def rows(self, token: str, rows: list[UUID], column_uuids: list[UUID] | None = None) -> CosmeticRows:

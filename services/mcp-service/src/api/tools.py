@@ -7,6 +7,7 @@ from depends.services import get_whoami
 from .batch import register_batch_tools
 from .columns import register_column_tools
 from .errors import tool_errors
+from .filter_presets import register_filter_preset_tools
 from .formulas import register_formula_tools
 from .guides import register_guide_tools
 from .prompts import register_prompts
@@ -28,6 +29,7 @@ def register_tools(server: MCPServer) -> None:
     register_guide_tools(server)
     register_workspace_tools(server)
     register_table_tools(server)
+    register_filter_preset_tools(server)
     register_row_tools(server)
     register_column_tools(server)
     register_formula_tools(server)

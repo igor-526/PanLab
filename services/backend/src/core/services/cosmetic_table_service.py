@@ -17,10 +17,12 @@ from core.schemas.api import (
     TableColumn,
     TableQuery,
     TableRow,
+    TableSelection,
     TableTotal,
 )
 
 from .cosmetic_column_service import CosmeticColumnService
+from .filter_preset_service import FilterPresetService
 from .formula_service import (
     MAX_AGGREGATE_ROWS,
     AggregateKey,
@@ -34,9 +36,12 @@ from .table_query_service import TableQueryService
 
 
 class CosmeticTableService:
-    def __init__(self, rows: CosmeticRepositoryProtocol, columns: CosmeticColumnRepositoryProtocol) -> None:
+    def __init__(
+        self, rows: CosmeticRepositoryProtocol, columns: CosmeticColumnRepositoryProtocol, presets: FilterPresetService
+    ) -> None:
         self._rows = rows
         self._columns = columns
+        self._presets = presets
 
     @staticmethod
     def _name() -> TableColumn:
@@ -260,35 +265,73 @@ class CosmeticTableService:
         )
 
     @staticmethod
-    def _totals(query: TableQuery, columns: list[TableColumn], rows: list[TableRow]) -> list[TableTotal]:
+    def _total_keys(query: TableSelection, columns: list[TableColumn]) -> list[tuple[AggregateKey, str]]:
         known = {column.uuid: column for column in columns}
         if len({(rule.column, rule.function) for rule in query.totals}) != len(query.totals):
             raise ClientError("Итог для колонки и функции указан дважды")
-        result = []
+        keys = []
         for rule in query.totals:
             column = known.get(rule.column)
             if column is None:
                 raise ClientError("Колонка для итога не найдена. Обновите таблицу")
             if not column.filterable:
                 raise ClientError(f"Итог недоступен для колонки «{column.title}», она зависит от агрегата")
-            key = AggregateKey(rule.function, column.uuid, column.type, column.title)
-            aggregate_type(rule.function, column.type)
-            value, issue = FormulaService.aggregate(key, [row.values.get(column.key) for row in rows])
+            if rule.function == "count_false":
+                if column.type != ColumnType.BOOLEAN:
+                    raise ClientError("Функция count_false доступна только для логической колонки")
+            elif rule.function != "count_empty":
+                aggregate_type(rule.function, column.type)
+            keys.append((AggregateKey(rule.function, column.uuid, column.type, column.title), column.key))
+        return keys
+
+    @staticmethod
+    def _totals(keys: list[tuple[AggregateKey, str]], rows: list[TableRow]) -> list[TableTotal]:
+        result = []
+        for key, column in keys:
+            values = [row.values.get(column) for row in rows]
+            issue = None
+            value: CellValue
+            if key.function == "count_empty":
+                value = sum(1 for item in values if item is None or item == [])
+            elif key.function == "count_false":
+                value = sum(1 for item in values if item is False)
+            else:
+                value, issue = FormulaService.aggregate(key, values)
             output = FormulaIssue(kind=issue[0], message=issue[1]) if issue else None
-            result.append(TableTotal(column=column.uuid, function=rule.function, value=value, issue=output))
+            result.append(TableTotal(column=key.reference, function=key.function, value=value, issue=output))
         return result
+
+    async def validate_selection(self, workspace: UUID, selection: TableSelection) -> None:
+        columns = await self.columns(workspace)
+        selected = selection.column_uuids or []
+        if len(set(selected)) != len(selected):
+            raise ClientError("Одну колонку нельзя выбрать для отображения дважды")
+        self._visible(columns, selection.column_uuids)
+        TableQueryService.predicate(selection, columns)
+        TableQueryService.order(selection, columns, list[TableRow](), lambda row: row.values)
+        self._total_keys(selection, columns)
 
     async def table(self, workspace: UUID, query: TableQuery | None = None, *, search: str = "") -> CosmeticTable:
         query = query or TableQuery()
+        preset_id = query.preset_id
+        if preset_id is not None:
+            query = await self._presets.resolve(workspace, preset_id, query)
+            search = ""
         page = query.pagination
         items, sources, plan, columns = await self._layout(workspace)
         visible = self._visible(columns, query.column_uuids)
+        if preset_id is not None and visible is not None:
+            by_uuid = {column.uuid: column for column in visible}
+            name = CosmeticColumnService.NAME_ID
+            selected = [name, *(key for key in query.column_uuids or [] if key != name)]
+            visible = [by_uuid[key] for key in selected]
         predicate = TableQueryService.predicate(query, columns, search=search)
         filtered = bool(search or query.filter.groups)
         # Пустой список проверяет правила сортировки до чтения строк.
         TableQueryService.order(query, columns, list[TableRow](), lambda row: row.values)
         if query.totals and not filtered:
             raise ClientError("Итоги доступны только при активном фильтре")
+        total_keys = self._total_keys(query, columns)
         aggregated = bool(plan.aggregated)
         totals: list[TableTotal] = []
         if filtered or query.sort or aggregated:
@@ -299,7 +342,7 @@ class CosmeticTableService:
                 values = self._row(row, items, plan)
                 if predicate(values.values):
                     matched.append((row, values))
-            totals = self._totals(query, columns, [values for _, values in matched])
+            totals = self._totals(total_keys, [values for _, values in matched])
             aggregates = self._aggregates(plan, [row for row, _ in matched], items) if aggregated else None
             total = len(matched)
             if aggregated:

@@ -67,6 +67,8 @@ all others need logic "and" or "or" (and binds tighter than or). A condition is 
 sort is a list of up to 5 rules {{column, direction}} with direction "asc" or "desc".
 Empty values always go last.
 limit is 1-100 (default 50), offset is 0 or more. If next_offset is not null, call again with offset=next_offset.
+To apply a saved view, pass preset_id from list_filter_presets for the same workspace.
+The preset supplies filter, sort, totals and column_uuids; only limit and offset apply from the call.
 
 Allowed operators by column type:
 | column type | operators | value |
@@ -81,9 +83,10 @@ Formula columns are filtered and sorted by their computed value according to the
 A formula column that uses an aggregate (sum, avg, count...) cannot be filtered, and one with join cannot be sorted.
 
 totals (optional, max 10) returns aggregates over ALL rows that match the filter, not only the page: a list of
-{{column, function}} with function sum, avg, min, max, count, count_distinct or count_true. It works only when
-filter has at least one condition, without a filter the call fails. The answer has totals: [{{column, function,
-value, issue}}]; an empty set gives 0 for sum, count, count_distinct, count_true and null with an issue otherwise.
+{{column, function}} with function sum, avg, min, max, count, count_distinct, count_true, count_empty or count_false.
+count_empty counts missing values; count_false counts false values in a boolean column.
+For a direct query, totals require at least one filter condition. The answer has totals: [{{column, function,
+value, issue}}]; an empty set gives 0 for sum and all count functions, and null with an issue otherwise.
 Example 3, sum of a decimal column for names containing "cream": {EXAMPLE_TOTALS}
 
 Example 1, names containing "cream" sorted by name:
@@ -132,7 +135,7 @@ def register_table_tools(server: MCPServer) -> None:
 
     @server.tool(
         name="search_cosmetics",
-        description=SEARCH_DESCRIPTION,
+        description=SEARCH_DESCRIPTION + TABLE_WORKSPACE_HINT,
         annotations=ToolAnnotations(title="Search cosmetics", **READ_ONLY),
     )
     @tool_errors
@@ -144,8 +147,11 @@ def register_table_tools(server: MCPServer) -> None:
         totals: list[TotalRule] | None = None,
         workspace_uuid: UUID | None = None,
         column_uuids: list[UUID] | None = None,
+        preset_id: UUID | None = None,
     ) -> CosmeticPage:
-        return await get_cosmetic_read(workspace_uuid).search(filter, sort, limit, offset, totals, column_uuids)
+        return await get_cosmetic_read(workspace_uuid).search(
+            filter, sort, limit, offset, totals, column_uuids, preset_id=preset_id
+        )
 
     @server.tool(
         name="get_cosmetic",

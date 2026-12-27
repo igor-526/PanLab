@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change mcp-foundation. Update Purpose after archive.
+Определяет роли разработки PanLab и порядок передачи задач и результатов проверок.
 
 ## Requirements
 

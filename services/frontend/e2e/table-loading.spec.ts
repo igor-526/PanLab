@@ -37,7 +37,6 @@ test('ожидание блокирует правки, оставляет по�
   try {
     await search.fill('[')
     await expect(table).toHaveAttribute('aria-busy', 'true')
-    await expect(table).toHaveClass(/opacity-55/)
     await expect(page.getByText('Загрузка средств…', { exact: true })).toBeVisible()
     await expect(cell).toBeDisabled()
     const menu = button('Меню строки КРЕМ')
@@ -89,7 +88,7 @@ test('ожидание блокирует правки, оставляет по�
   await expect(dialog).toBeHidden()
   await expect(table).toHaveAttribute('aria-busy', 'false')
   await expect(search).toHaveValue('^крем')
-  await expect(page.getByText('Итоги по фильтру')).toBeVisible()
+  await expect(page.getByRole('row', { name: 'Итоги по фильтру' })).toBeVisible()
   await expect(cell).toBeEnabled()
   await expect(button('Наименование, Тоник')).toHaveCount(0)
 })

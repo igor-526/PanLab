@@ -9,7 +9,7 @@ import type {
   SortDraft,
   SortRule,
 } from '@/types/tableQuery'
-import { toUTC } from './dateTime'
+import { toLocal, toUTC } from './dateTime'
 
 export type Built<T> = { ok: true; value: T } | { ok: false; error: string }
 const fail = (error: string): Built<never> => ({ ok: false, error })
@@ -45,6 +45,30 @@ export const newCondition = (): ConditionDraft => ({
   value: '',
 })
 export const newGroup = (): GroupDraft => ({ id: newId(), logic: '', conditions: [] })
+
+export function filterDraftFrom(groups: FilterGroup[], columns: Column[]): GroupDraft[] {
+  if (!groups.length) return [newGroup()]
+  const types = new Map(columns.map((column) => [column.uuid, column.type]))
+  return groups.map((group) => ({
+    id: newId(),
+    logic: group.logic ?? '',
+    conditions: group.conditions.map((item) => {
+      const type = types.get(item.column)
+      return {
+        id: newId(),
+        logic: item.logic ?? '',
+        column: item.column,
+        operator: item.operator,
+        value: Array.isArray(item.value)
+          ? item.value
+          : type === 'time' || type === 'datetime'
+            ? toLocal(type, String(item.value))
+            : String(item.value),
+        savedValue: item.value,
+      }
+    }),
+  }))
+}
 
 function convert(column: Column, raw: string | string[]): Built<FilterValue> {
   const bad = fail('Проверьте значение для колонки «' + column.title + '»')
@@ -88,7 +112,10 @@ export function buildFilter(groups: GroupDraft[], columns: Column[]): Built<Filt
       if (conditions.length && !item.logic) return fail('Выберите логику условия')
       if (!column || !item.operator || !column.operators.includes(item.operator))
         return fail('Заполните колонку и действие условия')
-      const value = convert(column, item.value)
+      const value =
+        item.savedValue === undefined
+          ? convert(column, item.value)
+          : { ok: true as const, value: item.savedValue }
       if (!value.ok) return value
       conditions.push({
         logic: conditions.length ? (item.logic as 'and' | 'or') : null,

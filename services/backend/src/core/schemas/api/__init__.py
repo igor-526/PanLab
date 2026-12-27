@@ -26,6 +26,7 @@ from .cosmetic_table import (
     TableTotal,
 )
 from .error import ErrorResponse
+from .filter_preset import FilterPresetCreate, FilterPresetDetail, FilterPresetInfo, FilterPresetName
 from .folder import FolderCreate, FolderInfo, FolderMove, FolderName, FolderSelection
 from .integration_batch import (
     MAX_BATCH_CELLS,
@@ -96,11 +97,16 @@ from .table_query import (
     Pagination,
     SortRule,
     TableQuery,
+    TableSelection,
     TotalRule,
 )
 from .workspace import WorkspaceInfo, WorkspaceList, WorkspaceName
 
 __all__ = [
+    "FilterPresetCreate",
+    "FilterPresetDetail",
+    "FilterPresetInfo",
+    "FilterPresetName",
     "WorkspaceInfo",
     "WorkspaceList",
     "WorkspaceName",
@@ -181,6 +187,7 @@ __all__ = [
     "Pagination",
     "SortRule",
     "TableQuery",
+    "TableSelection",
     "TableTotal",
     "TotalRule",
     "ErrorResponse",

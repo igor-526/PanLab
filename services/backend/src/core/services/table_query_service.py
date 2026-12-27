@@ -7,7 +7,7 @@ from uuid import UUID
 
 from core.entities import CellValue, ColumnType, FilterOperator, LogicOperator, SortDirection
 from core.exceptions import ClientError
-from core.schemas.api import FilterCondition, FilterValue, TableColumn, TableQuery
+from core.schemas.api import FilterCondition, FilterValue, TableColumn, TableSelection
 
 type RowValues = dict[str, CellValue]
 type Predicate = Callable[[RowValues], bool]
@@ -27,7 +27,7 @@ class TableQueryService:
     """Универсальные проверка, фильтрация и сортировка строк таблицы по значениям колонок."""
 
     @classmethod
-    def predicate(cls, query: TableQuery, columns: list[TableColumn], *, search: str = "") -> Predicate:
+    def predicate(cls, query: TableSelection, columns: list[TableColumn], *, search: str = "") -> Predicate:
         """Проверяет фильтр и собирает условие строки, где «и» приоритетнее «или»."""
         known = {column.uuid: column for column in columns}
         groups: list[tuple[LogicOperator | None, Predicate]] = []
@@ -139,7 +139,7 @@ class TableQueryService:
             chosen = {UUID(item) for item in value}
         except ValueError:
             return False
-        return chosen <= {option.uuid for option in column.options or []}
+        return len(chosen) == len(value) and chosen <= {option.uuid for option in column.options or []}
 
     @staticmethod
     def _temporal(kind: ColumnType, value: FilterValue) -> bool:
@@ -170,7 +170,7 @@ class TableQueryService:
 
     @classmethod
     def order[T](
-        cls, query: TableQuery, columns: list[TableColumn], items: list[T], values: Callable[[T], RowValues]
+        cls, query: TableSelection, columns: list[TableColumn], items: list[T], values: Callable[[T], RowValues]
     ) -> list[T]:
         """Сортирует по правилам, пустые значения в конце, равные сохраняют прежний порядок."""
         known = {column.uuid: column for column in columns}

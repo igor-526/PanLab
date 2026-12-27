@@ -6,6 +6,7 @@ from core.protocols.repositories import (
     ArticleRepositoryProtocol,
     CosmeticColumnRepositoryProtocol,
     CosmeticRepositoryProtocol,
+    FilterPresetRepositoryProtocol,
     FolderRepositoryProtocol,
     IntegrationTokenRepositoryProtocol,
     UserRepositoryProtocol,
@@ -26,6 +27,7 @@ from core.services import (
     CosmeticIntegrationService,
     CosmeticService,
     CosmeticTableService,
+    FilterPresetService,
     FolderService,
     IntegrationColumnService,
     IntegrationFormulaService,
@@ -41,6 +43,7 @@ from .repositories import (
     get_articles,
     get_cosmetic_columns,
     get_cosmetics,
+    get_filter_presets,
     get_folders,
     get_integration_tokens,
     get_users,
@@ -92,10 +95,17 @@ def get_cosmetic_service(rows: Annotated[CosmeticRepositoryProtocol, Depends(get
     return CosmeticService(rows)
 
 
+def get_filter_preset_service(
+    presets: Annotated[FilterPresetRepositoryProtocol, Depends(get_filter_presets)],
+) -> FilterPresetService:
+    return FilterPresetService(presets)
+
+
 def get_cosmetic_column_service(
     columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+    presets: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
 ) -> CosmeticColumnService:
-    return CosmeticColumnService(columns)
+    return CosmeticColumnService(columns, presets)
 
 
 def get_cosmetic_cell_service(
@@ -108,8 +118,9 @@ def get_cosmetic_cell_service(
 def get_cosmetic_table_service(
     rows: Annotated[CosmeticRepositoryProtocol, Depends(get_cosmetics)],
     columns: Annotated[CosmeticColumnRepositoryProtocol, Depends(get_cosmetic_columns)],
+    presets: Annotated[FilterPresetService, Depends(get_filter_preset_service)],
 ) -> CosmeticTableService:
-    return CosmeticTableService(rows, columns)
+    return CosmeticTableService(rows, columns, presets)
 
 
 def get_integration_token(

@@ -1,4 +1,11 @@
-import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import { DropdownMenu as Menu, Tooltip } from 'radix-ui'
 import { Ellipsis, ChevronDown, Pin, Check } from 'lucide-react'
 import type { TableData, Column, Row, Value } from '@/types/table'
@@ -14,6 +21,10 @@ interface Props extends TableData {
   order: (uuids: string[]) => void
   save: (row: Row, column: Column, value: Value) => Promise<void>
   refresh: () => void
+  summary?: (column: Column) => ReactNode
+  summaryLabel?: string
+  footer?: ReactNode
+  scrollVersion?: string
 }
 const desktop = '(hover:hover) and (pointer:fine)'
 function subscribe(change: () => void) {
@@ -73,7 +84,7 @@ function Actions({
         <Menu.Content
           align="end"
           collisionPadding={8}
-          className="z-20 min-w-48 rounded-xl border bg-card p-1 font-normal text-foreground shadow-lg"
+          className="z-20 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-48 overflow-y-auto rounded-xl border bg-card p-1 font-normal text-foreground shadow-lg"
         >
           {children}
         </Menu.Content>
@@ -99,7 +110,15 @@ export function DataTable({
   order,
   save,
   refresh,
+  summary,
+  summaryLabel,
+  footer,
+  scrollVersion,
 }: Props) {
+  const region = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (region.current) region.current.scrollTop = 0
+  }, [scrollVersion])
   const mouse = useSyncExternalStore(
     subscribe,
     () => window.matchMedia?.(desktop)?.matches ?? false,
@@ -127,19 +146,18 @@ export function DataTable({
   return (
     <Tooltip.Provider delayDuration={300}>
       <div
-        className="overflow-auto rounded-2xl border bg-card"
+        ref={region}
+        className="min-h-0 min-w-0 flex-1 overflow-auto overscroll-contain rounded-2xl border bg-card"
         role="region"
         aria-label={caption}
         tabIndex={0}
       >
         <table
-          className={
-            'w-full table-fixed border-separate border-spacing-0' + (busy ? ' opacity-55' : '')
-          }
+          className={'w-full table-fixed border-separate border-spacing-0'}
           aria-label={caption}
           aria-busy={busy}
         >
-          <thead>
+          <thead className="sticky top-0 z-10">
             <tr>
               {columns.map((c, i) => (
                 <th
@@ -223,6 +241,19 @@ export function DataTable({
                 </th>
               ))}
             </tr>
+            {summary && (
+              <tr aria-label={summaryLabel}>
+                {columns.map((column, index) => (
+                  <td
+                    key={column.uuid}
+                    className="border-y border-r bg-muted p-0 last:border-r-0"
+                    style={layout[index]}
+                  >
+                    {summary(column)}
+                  </td>
+                ))}
+              </tr>
+            )}
           </thead>
           <tbody>
             {rows.map((row) => (
@@ -236,7 +267,7 @@ export function DataTable({
                       ...(c.fill ? { backgroundColor: c.fill, color: foreground(c.fill) } : {}),
                     }}
                   >
-                    <div className="flex items-center">
+                    <div className={'flex items-center' + (busy ? ' opacity-55' : '')}>
                       <Cell
                         column={c}
                         disabled={busy}
@@ -261,6 +292,7 @@ export function DataTable({
             ))}
           </tbody>
         </table>
+        {footer}
       </div>
     </Tooltip.Provider>
   )

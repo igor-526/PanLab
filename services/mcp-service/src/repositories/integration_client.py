@@ -41,7 +41,7 @@ class IntegrationClient:
             raise ClientError("Backend временно недоступен. Повторите вызов позже") from None
         if response.status_code == 401:
             raise UnauthorizedError(INVALID_TOKEN)
-        if response.status_code == 400:
+        if response.status_code in {400, 404}:
             raise ClientError(self._detail(response))
         if response.status_code not in {200, 204}:
             logger.error("Неожиданный ответ backend: %s", self._where(response))
@@ -54,9 +54,10 @@ class IntegrationClient:
         request = response.request
         return f"HTTP {response.status_code}, {request.method} {request.url.path}"
 
-    def _parse[M: BaseModel](self, response: httpx2.Response, model: type[M]) -> M:
+    def _parse[M: BaseModel](self, response: httpx2.Response, model: type[M], *, wrap: str | None = None) -> M:
         try:
-            return model.model_validate(response.json())
+            payload = response.json()
+            return model.model_validate({wrap: payload} if wrap is not None else payload)
         except ValueError, ValidationError:
             # Текст ValidationError содержит значения из ответа, поэтому пишем только имя модели и маршрут.
             logger.error("Ответ backend нарушает схему %s: %s", model.__name__, self._where(response))

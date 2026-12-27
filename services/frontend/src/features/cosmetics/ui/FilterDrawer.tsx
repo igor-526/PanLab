@@ -189,6 +189,7 @@ export function FilterDrawer({
                           column: e.target.value,
                           operator: '',
                           value: '',
+                          savedValue: undefined,
                         })
                       }
                     >
@@ -206,6 +207,7 @@ export function FilterDrawer({
                       onChange={(e) =>
                         patchCondition(group, condition.id, {
                           operator: e.target.value as ConditionDraft['operator'],
+                          savedValue: undefined,
                         })
                       }
                     >
@@ -221,7 +223,9 @@ export function FilterDrawer({
                         column={column}
                         condition={condition}
                         label={'Значение условия ' + n}
-                        set={(value) => patchCondition(group, condition.id, { value })}
+                        set={(value) =>
+                          patchCondition(group, condition.id, { value, savedValue: undefined })
+                        }
                       />
                     </div>
                     <Button

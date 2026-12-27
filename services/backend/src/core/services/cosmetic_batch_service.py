@@ -102,6 +102,7 @@ class CosmeticBatchService:
         results: list[BatchOperationResult] = []
         try:
             async with asyncio.timeout(self._timeout):
+                await self._columns.lock_schema(workspace)
                 for index, operation in enumerate(operations):
                     try:
                         results.append(await self._apply(workspace, index, operation, aliases, dry_run))

@@ -4,6 +4,7 @@ from core.services import (
     BatchService,
     ColumnService,
     CosmeticReadService,
+    FilterPresetService,
     FormulaService,
     GuideService,
     RowService,
@@ -12,7 +13,16 @@ from core.services import (
 from core.services.workspace_service import WorkspaceService
 
 from .auth import get_token
-from .repositories import get_backend, get_batches, get_columns, get_cosmetics, get_formulas, get_rows, get_workspaces
+from .repositories import (
+    get_backend,
+    get_batches,
+    get_columns,
+    get_cosmetics,
+    get_filter_presets,
+    get_formulas,
+    get_rows,
+    get_workspaces,
+)
 from .utils import get_guide_files
 
 
@@ -26,6 +36,10 @@ def get_workspace_service() -> WorkspaceService:
 
 def get_cosmetic_read(workspace_uuid: UUID | None = None) -> CosmeticReadService:
     return CosmeticReadService(get_cosmetics(workspace_uuid), get_token())
+
+
+def get_filter_preset_service(workspace_uuid: UUID | None = None) -> FilterPresetService:
+    return FilterPresetService(get_filter_presets(workspace_uuid), get_token())
 
 
 def get_row_service(workspace_uuid: UUID | None = None) -> RowService:

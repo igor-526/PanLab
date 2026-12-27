@@ -35,6 +35,8 @@ from .projections import (
     Created,
     Dependency,
     Done,
+    FilterPreset,
+    FilterPresetList,
     Formula,
     FormulaChange,
     FormulaValidation,
@@ -46,6 +48,8 @@ from .projections import (
 )
 
 __all__ = [
+    "FilterPreset",
+    "FilterPresetList",
     "BatchBody",
     "RowIdsBody",
     "BatchOperationResult",

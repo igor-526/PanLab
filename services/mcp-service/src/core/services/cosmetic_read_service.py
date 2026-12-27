@@ -32,6 +32,8 @@ class CosmeticReadService:
         offset: int,
         totals: list[TotalRule] | None = None,
         column_uuids: list[UUID] | None = None,
+        *,
+        preset_id: UUID | None = None,
     ) -> CosmeticPage:
         query = TableQuery(
             pagination=Pagination(limit=limit, offset=offset),
@@ -39,6 +41,7 @@ class CosmeticReadService:
             sort=sort or [],
             totals=totals or [],
             column_uuids=column_uuids,
+            preset_id=preset_id,
         )
         result = await self._cosmetics.query(self._token.current(), query)
         reached = offset + len(result.rows)

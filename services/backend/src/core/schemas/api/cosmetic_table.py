@@ -107,8 +107,8 @@ class CosmeticTable(BaseSchema):
         """Колонки, для которых ответ содержит данные строк."""
         if self.visible_column_uuids is None:
             return self.columns
-        visible = set(self.visible_column_uuids)
-        return [column for column in self.columns if column.uuid in visible]
+        by_uuid = {column.uuid: column for column in self.columns}
+        return [by_uuid[uuid] for uuid in self.visible_column_uuids]
 
 
 class FormulaPreviewRequest(FormulaDraft):

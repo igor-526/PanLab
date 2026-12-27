@@ -8,7 +8,7 @@ from .errors import tool_errors
 
 UUID_RULE = (
     "UUIDs are internal ids for tool calls. Never show them to the user: refer to workspaces, columns, rows "
-    "and options by title or name. Show a UUID only if the user explicitly asks for it."
+    "options and presets by title or name. Show a UUID only if the user explicitly asks for it."
 )
 
 GUIDES_HINT = "Call get_guide() with no topic to list the guides, get_guide(topic) to read one."
@@ -41,7 +41,7 @@ Rules:
 - {UUID_RULE}
 - {WORKSPACE_RULE}
 - For delete_workspace: {WORKSPACE_DELETE_RULE}
-- Never delete rows or columns unless the user explicitly asks. Ask in chat when the request is ambiguous.
+- Never delete rows, columns or presets unless the user explicitly asks. Ask in chat when the request is ambiguous.
 - Do not guess formats. Read the matching guide first.
 
 Workflow:
@@ -51,6 +51,7 @@ Workflow:
 4. Verify the result with list_cosmetics, get_cosmetic or get_cosmetics.
 5. Limit cells in list_cosmetics, search_cosmetics, get_cosmetic or get_cosmetics when only certain values are needed.
    {COLUMN_SELECTION_HINT}
+6. To apply a saved view, find it with list_filter_presets and pass its UUID as preset_id to search_cosmetics.
 
 Guides:
 {topics}"""

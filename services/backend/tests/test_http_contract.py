@@ -18,6 +18,8 @@ def test_documented_responses() -> None:
         "/health",
         "/api/cosmetics",
         "/api/cosmetics/query",
+        "/api/cosmetics/presets",
+        "/api/cosmetics/presets/{preset_id}",
         "/api/cosmetics/rows",
         "/api/cosmetics/rows/{row}",
         "/api/cosmetics/rows/{row}/cells/{column}",
@@ -44,6 +46,8 @@ def test_documented_responses() -> None:
         "/api/integrations/workspaces/{workspace_id}/primary",
         "/api/integrations/cosmetics/schema",
         "/api/integrations/cosmetics/query",
+        "/api/integrations/cosmetics/presets",
+        "/api/integrations/cosmetics/presets/{preset_id}",
         "/api/integrations/cosmetics/rows",
         "/api/integrations/cosmetics/rows/get",
         "/api/integrations/cosmetics/batch",
@@ -83,7 +87,7 @@ def test_documented_responses() -> None:
             empty = empty or (
                 path.startswith("/api/cosmetics")
                 and method != "get"
-                and not path.endswith(("formula-preview", "/query"))
+                and not path.endswith(("formula-preview", "/query", "/presets"))
             )
             written = path.startswith("/api/integrations/cosmetics") and (
                 method == "delete"
@@ -92,7 +96,9 @@ def test_documented_responses() -> None:
                     and not path.endswith(("/options", "/validate", "/query", "/rows/get", "/batch", "/destructive"))
                 )
             )
-            created = path.endswith(("/cosmetics/rows", "/cosmetics/columns", "/columns/formula"))
+            created = path.endswith(
+                ("/cosmetics/rows", "/cosmetics/columns", "/columns/formula", "/cosmetics/presets")
+            )
             success = (
                 "204"
                 if empty
@@ -106,6 +112,8 @@ def test_documented_responses() -> None:
                 ("/api/knowledge/", "/api/cosmetics", "/api/integrations", "/api/workspaces")
             ) or path.endswith(("/login", "/me", "/change-password", "/refresh", "/integration-token")):
                 expected.add("401")
+            if path.endswith(("/cosmetics/query", "/presets/{preset_id}")):
+                expected.add("404")
             assert set(responses) == expected, path
             if success == "204":
                 assert "content" not in responses[success]
