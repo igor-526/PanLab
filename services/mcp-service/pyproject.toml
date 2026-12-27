@@ -1,6 +1,6 @@
 [project]
 name = "panlab-mcp-service"
-version = "0.6.0"
+version = "0.7.0"
 description = "MCP-сервис PanLab"
 requires-python = "==3.15.3"
 dependencies = [
