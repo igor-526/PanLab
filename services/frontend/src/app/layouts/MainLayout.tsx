@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { BookOpen, Sparkles, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { WorkspaceSelector } from '@/features/cosmetics'
 import { Logo } from '@/ui/Logo'
 
 const sectionLink =
@@ -35,10 +36,13 @@ export function MainLayout({ name, children }: { name: string; children: ReactNo
           <BookOpen aria-hidden size={20} />
           <span className="sr-only md:not-sr-only">База знаний</span>
         </Link>
+        <div className="ml-auto hidden md:block">
+          <WorkspaceSelector />
+        </div>
         <Link
           to="/profile"
           aria-label={`Профиль, ${name}`}
-          className="flex min-h-11 min-w-14 items-center justify-center gap-3 rounded-xl px-4 font-medium hover:bg-muted aria-[current=page]:bg-accent md:ml-auto md:min-w-0 md:rounded-full md:pr-1.5 md:aria-[current=page]:bg-muted"
+          className="flex min-h-11 min-w-14 items-center justify-center gap-3 rounded-xl px-4 font-medium hover:bg-muted aria-[current=page]:bg-accent md:min-w-0 md:rounded-full md:pr-1.5 md:aria-[current=page]:bg-muted"
         >
           <UserRound aria-hidden size={20} className="md:hidden" />
           <span className="hidden max-w-64 truncate md:block">{name}</span>

@@ -27,7 +27,7 @@ class TableQueryService:
     """Универсальные проверка, фильтрация и сортировка строк таблицы по значениям колонок."""
 
     @classmethod
-    def predicate(cls, query: TableQuery, columns: list[TableColumn]) -> Predicate:
+    def predicate(cls, query: TableQuery, columns: list[TableColumn], *, search: str = "") -> Predicate:
         """Проверяет фильтр и собирает условие строки, где «и» приоритетнее «или»."""
         known = {column.uuid: column for column in columns}
         groups: list[tuple[LogicOperator | None, Predicate]] = []
@@ -41,7 +41,21 @@ class TableQueryService:
                     raise ClientError("Колонка для фильтра не найдена. Обновите таблицу")
                 conditions.append((condition.logic, cls._condition(column, condition)))
             groups.append((group.logic, cls._combine(conditions)))
-        return cls._combine(groups)
+        filtered = cls._combine(groups)
+        if not search:
+            return filtered
+        if len(search) > MAX_PATTERN_LENGTH:
+            raise ClientError(f"Шаблон поиска должен содержать до {MAX_PATTERN_LENGTH} символов")
+        try:
+            pattern = re.compile(search, re.IGNORECASE)
+        except (re.error, OverflowError) as exc:
+            raise ClientError("Некорректное регулярное выражение поиска") from exc
+
+        def matches_name(values: RowValues) -> bool:
+            name = values.get("name")
+            return isinstance(name, str) and pattern.search(name) is not None
+
+        return (lambda values: filtered(values) or matches_name(values)) if groups else matches_name
 
     @staticmethod
     def _check_logic(logic: LogicOperator | None, index: int) -> None:

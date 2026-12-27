@@ -251,18 +251,19 @@ class CosmeticTableService:
             result.append(TableTotal(column=column.uuid, function=rule.function, value=value, issue=output))
         return result
 
-    async def table(self, workspace: UUID, query: TableQuery | None = None) -> CosmeticTable:
+    async def table(self, workspace: UUID, query: TableQuery | None = None, *, search: str = "") -> CosmeticTable:
         query = query or TableQuery()
         page = query.pagination
         items, sources, plan, columns = await self._layout(workspace)
-        predicate = TableQueryService.predicate(query, columns)
+        predicate = TableQueryService.predicate(query, columns, search=search)
+        filtered = bool(search or query.filter.groups)
         # Пустой список проверяет правила сортировки до чтения строк.
         TableQueryService.order(query, columns, list[TableRow](), lambda row: row.values)
-        if query.totals and not query.filter.groups:
+        if query.totals and not filtered:
             raise ClientError("Итоги доступны только при активном фильтре")
         aggregated = bool(plan.aggregated)
         totals: list[TableTotal] = []
-        if query.filter.groups or query.sort or aggregated:
+        if filtered or query.sort or aggregated:
             # Формулы не хранятся, поэтому фильтр и порядок считаются над вычисленными значениями всех строк.
             # Колонки, зависящие от агрегатов, на этом проходе пусты: по ним нет фильтра, они считаются по области.
             matched = []

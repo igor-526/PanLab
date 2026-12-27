@@ -154,6 +154,23 @@ async def test_single_row_and_errors(api: AsyncClient, other: AsyncClient, fille
 
 def test_openapi() -> None:
     schema = main.app.openapi()
+
+    def properties(path):
+        request = schema["paths"][path]["post"]["requestBody"]["content"]["application/json"]["schema"]
+        return schema["components"]["schemas"][request["$ref"].split("/")[-1]]["properties"]
+
+    web = properties("/api/cosmetics/query")
+    integration = properties("/api/integrations/cosmetics/query")
+    assert set(web) - set(integration) == {"search"}
+    assert web["search"]["type"] == "string" and web["search"]["default"] == ""
+    assert integration["totals"]["description"] == (
+        "Итоги колонок по всем строкам фильтра, допустимы только при активном фильтре"
+    )
+    assert "при активном фильтре или поиске" in web["totals"]["description"]
+    assert {key: web[key] for key in integration} == {
+        **integration,
+        "totals": {**integration["totals"], "description": web["totals"]["description"]},
+    }
     for path in ("/schema", "/query", "/rows/{row}"):
         for method, operation in schema["paths"]["/api/integrations/cosmetics" + path].items():
             if method != "delete" and not (path == "/rows/{row}" and method == "post"):

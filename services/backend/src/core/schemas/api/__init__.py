@@ -14,6 +14,7 @@ from .cosmetic_column import (
 )
 from .cosmetic_table import (
     CosmeticTable,
+    CosmeticTableQuery,
     FormulaAggregate,
     FormulaDependency,
     FormulaIssue,
@@ -149,6 +150,7 @@ __all__ = [
     "TableColumn",
     "TableRow",
     "CosmeticTable",
+    "CosmeticTableQuery",
     "FormulaDraft",
     "FormulaOutput",
     "FormulaIssue",

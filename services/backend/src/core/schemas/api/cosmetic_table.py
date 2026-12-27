@@ -7,6 +7,23 @@ from core.entities import CellValue, ColumnType, FilterOperator
 from core.schemas.baseschema import BaseSchema
 
 from .cosmetic_column import ColumnAppearance, DictionaryOptionOutput, FormulaDraft, FormulaOutput
+from .table_query import TableQuery, TotalRule
+
+
+class CosmeticTableQuery(TableQuery):
+    """Запрос веб-таблицы косметики с поиском по наименованию."""
+
+    totals: list[TotalRule] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Итоги колонок по всем подходящим строкам, допустимы при активном фильтре или поиске",
+    )
+    search: str = Field(
+        default="",
+        description=(
+            "Регулярное выражение по наименованию без учёта регистра, до 256 символов. Пустая строка отключает поиск"
+        ),
+    )
 
 
 class TableColumn(ColumnAppearance):

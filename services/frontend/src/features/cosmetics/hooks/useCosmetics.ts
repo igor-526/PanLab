@@ -1,10 +1,5 @@
-import {
-  keepPreviousData,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { useState } from 'react'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSessionActions } from '@/features/auth'
 import type { TableQuerySpec } from '@/types/tableQuery'
 import {
@@ -31,11 +26,14 @@ export function useCosmetics(spec: TableQuerySpec, workspace?: string) {
       const loaded = pages.reduce((sum, page) => sum + page.rows.length, 0)
       return last.rows.length && loaded < last.total ? loaded : undefined
     },
-    placeholderData: keepPreviousData,
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const pages = query.data?.pages
+  // Смена ключа запроса и ошибка оставляют последнюю выдачу только текущего пространства.
+  const [last, setLast] = useState({ workspace, data: query.data })
+  if (last.workspace !== workspace || (query.data && query.data !== last.data))
+    setLast({ workspace, data: query.data })
+  const pages = (query.data ?? (last.workspace === workspace ? last.data : undefined))?.pages
   const first = pages?.at(-1)
   // Колонки и общее число берутся из последней страницы, строки склеиваются без повторов.
   const seen = new Set<string>()

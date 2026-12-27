@@ -1122,3 +1122,57 @@ async def test_aggregate_over_formula_column_and_nested_aggregate(client):
     context = (await table(client))["formula_context"]
     detail = error(await formula_preview(client, context, 'sum(col("Макс"))', type="decimal"))
     assert "зависит от агрегата" in detail or "Агрегат" in detail
+
+
+async def test_web_search_uses_whole_filtered_scope_and_keeps_regular_regex(client):
+    await change(client, ROOT + "/columns", dict(SETTINGS, title="Объём"))
+    await change(client, ROOT + "/columns", dict(SETTINGS, title="Описание", type="text"))
+    names = ["КРЕМ ночной", "Шампунь", "Крем дневной", "Тоник", "Бальзам"]
+    for name in names:
+        await change(client, ROOT + "/rows", {"name": name})
+    state = await table(client)
+    volume, description = state["columns"][1:]
+    for row, value in zip(state["rows"], [150, 200, 50, 50, 300], strict=True):
+        await change(client, row["endpoints"][volume["key"]], {volume["key"]: value})
+    await change(client, state["rows"][3]["endpoints"][description["key"]], {description["key"]: "Крем"})
+    await change(
+        client,
+        ROOT + "/columns",
+        formula_settings('sum(col("Объём"))', state["formula_context"], result="decimal", title="Сумма"),
+    )
+    totals = [{"column": volume["uuid"], "function": "sum"}]
+    sort = [{"column": volume["uuid"], "direction": "desc"}]
+    result = await run_query(client, {"search": "^крем", "totals": totals})
+    assert [row["values"]["name"] for row in result["rows"]] == [names[0], names[2]]
+    assert result["total"] == 2 and result["totals"][0]["value"] == 200
+
+    groups = [
+        {"logic": None, "conditions": [{"logic": None, "column": volume["uuid"], "operator": "gt", "value": 100}]},
+        {"logic": "and", "conditions": [{"logic": None, "column": NAME_UUID, "operator": "regex", "value": "^Ш"}]},
+        {"logic": "or", "conditions": [{"logic": None, "column": NAME_UUID, "operator": "regex", "value": "^КРЕМ"}]},
+    ]
+    never = [{"logic": None, "column": NAME_UUID, "operator": "equals", "value": "Несуществующее"}]
+    groups += [{"logic": "or", "conditions": never} for _ in range(7)]
+    for count in (9, 10):
+        body = {"search": "^крем", "filter": {"groups": groups[:count]}, "sort": sort, "totals": totals}
+        results = [
+            await run_query(client, dict(body, pagination={"limit": 1, "offset": offset})) for offset in range(3)
+        ]
+        assert [result["rows"][0]["values"]["name"] for result in results] == [names[1], names[0], names[2]]
+        for result in results:
+            assert result["total"] == 3 and result["totals"][0]["value"] == 400
+            assert result["rows"][0]["values"][result["columns"][-1]["key"]] == 400
+    filtered = await run_query(client, dict(body, search=""))
+    assert [row["values"]["name"] for row in filtered["rows"]] == [names[1], names[0]]
+    assert filtered["total"] == 2 and filtered["totals"][0]["value"] == 350
+
+
+async def test_web_search_pattern_limits(client):
+    await change(client, ROOT + "/rows", {"name": "КРЕМ"})
+    pattern = "^крем" + "()" * 125 + "$"
+    assert len(pattern) == 256
+    assert (await run_query(client, {"search": pattern}))["total"] == 1
+    assert (await run_query(client, {"search": "^шампунь"}))["total"] == 0
+    assert (await run_query(client, {"search": ""}))["total"] == 1
+    assert "256" in error(await client.post(ROOT + "/query", json={"search": pattern + " "}))
+    assert "регулярное выражение" in error(await client.post(ROOT + "/query", json={"search": "["}))

@@ -15,6 +15,7 @@ from core.schemas.api import (
     ColumnSettings,
     CosmeticName,
     CosmeticTable,
+    CosmeticTableQuery,
     ErrorResponse,
     FormulaPreview,
     FormulaPreviewRequest,
@@ -50,11 +51,11 @@ async def cosmetics_table(
 
 @router.post("/query")
 async def query_cosmetics_table(
-    data: TableQuery,
+    data: CosmeticTableQuery,
     workspace: Annotated[UUID, Depends(current_workspace)],
     service: Annotated[CosmeticTableService, Depends(get_cosmetic_table_service)],
 ) -> CosmeticTable:
-    return await service.table(workspace, data)
+    return await service.table(workspace, data, search=data.search)
 
 
 @router.post("/rows", status_code=204)

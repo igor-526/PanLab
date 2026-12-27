@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -357,4 +357,159 @@ it('не предлагает колонку с агрегатом в услов
   const options = within(select('Колонка условия 1.1')).getAllByRole('option')
   expect(options.map((option) => option.textContent)).not.toContain('Доля')
   expect(options.map((option) => option.textContent)).toContain('Объём')
+})
+
+it('ждёт секунду после последнего ввода и отменяет ожидающий поиск при сбросе', async () => {
+  const get = vi.fn()
+  const post = vi.fn()
+  server.use(
+    http.get(api, () => {
+      get()
+      return HttpResponse.json(page(makeRows(1, 1), 1))
+    }),
+    http.post(api + '/query', async ({ request }) => {
+      post(await request.json())
+      return HttpResponse.json(page(makeRows(2, 1), 1))
+    }),
+  )
+  setup()
+  await screen.findByText('Средство 1')
+  const input = screen.getByRole('searchbox', { name: 'Поиск по наименованию' })
+  vi.useFakeTimers()
+  try {
+    fireEvent.change(input, { target: { value: '^с' } })
+    act(() => vi.advanceTimersByTime(500))
+    fireEvent.change(input, { target: { value: '^средство' } })
+    act(() => vi.advanceTimersByTime(999))
+    expect(post).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1))
+  } finally {
+    vi.useRealTimers()
+  }
+  await screen.findByText('Средство 2')
+  expect(post).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ search: '^средство', pagination: { limit: 50, offset: 0 } }),
+  )
+  expect(screen.getByText('Итоги по фильтру')).toBeVisible()
+
+  vi.useFakeTimers()
+  try {
+    fireEvent.change(input, { target: { value: '^крем' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Сбросить фильтры и сортировку' }))
+    act(() => vi.advanceTimersByTime(1000))
+  } finally {
+    vi.useRealTimers()
+  }
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(2))
+  expect(input).toHaveValue('')
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('приглушает прежние строки, блокирует их правку и сохраняет выдачу при ошибке', async () => {
+  let finish = () => {}
+  const waiting = new Promise<void>((resolve) => {
+    finish = resolve
+  })
+  const post = vi.fn()
+  server.use(
+    http.get(api, () => HttpResponse.json(page(makeRows(1, 1), 1))),
+    http.post(api + '/query', async ({ request }) => {
+      post(await request.json())
+      await waiting
+      return HttpResponse.json(
+        { detail: 'Некорректное регулярное выражение поиска' },
+        { status: 400 },
+      )
+    }),
+  )
+  setup()
+  await screen.findByText('Средство 1')
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '[' } })
+  try {
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent('Загрузка средств')
+    expect(screen.getByRole('button', { name: 'Добавить средство' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Наименование, Средство 1' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Меню строки Средство 1' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Фильтрация' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Сортировка' })).toBeEnabled()
+    expect(screen.getByRole('region', { name: 'Коллекция средств' })).toHaveAttribute(
+      'tabindex',
+      '0',
+    )
+  } finally {
+    finish()
+  }
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Некорректное регулярное выражение поиска',
+  )
+  expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'false')
+  expect(screen.getByRole('button', { name: 'Наименование, Средство 1' })).toBeEnabled()
+})
+
+it('догружает страницы нового поиска и игнорирует поздний ответ старого', async () => {
+  let observe = () => {}
+  class FakeObserver {
+    constructor(callback: IntersectionObserverCallback) {
+      observe = () =>
+        callback([{ isIntersecting: true } as IntersectionObserverEntry], this as never)
+    }
+    observe() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('IntersectionObserver', FakeObserver)
+  let release = () => {}
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let returned = false
+  const requested = vi.fn()
+  server.use(
+    http.get(api, () => HttpResponse.json(page(makeRows(1, 1), 1))),
+    http.post(api + '/query', async ({ request }) => {
+      const { search, pagination } = (await request.json()) as {
+        search: string
+        pagination: { offset: number }
+      }
+      const { offset } = pagination
+      requested(search, offset)
+      if (search === 'старый') {
+        await delayed
+        returned = true
+        return HttpResponse.json(page(makeRows(2, 1), 1))
+      }
+      return HttpResponse.json(page(makeRows(100 + offset, offset ? 1 : 50), 51, offset))
+    }),
+  )
+  setup()
+  await screen.findByText('Средство 1')
+  const search = screen.getByRole('searchbox')
+  function apply(value: string) {
+    vi.useFakeTimers()
+    try {
+      fireEvent.change(search, { target: { value } })
+      act(() => vi.advanceTimersByTime(1000))
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+  try {
+    apply('старый')
+    await waitFor(() => expect(requested).toHaveBeenCalledWith('старый', 0))
+    apply('новый')
+    await screen.findByText('Средство 149')
+    observe()
+    await screen.findByText('Средство 150')
+  } finally {
+    release()
+  }
+  await waitFor(() => expect(returned).toBe(true))
+  expect(requested.mock.calls).toEqual([
+    ['старый', 0],
+    ['новый', 0],
+    ['новый', 50],
+  ])
+  expect(screen.queryByText('Средство 2')).not.toBeInTheDocument()
+  expect(screen.getByText('Средство 150')).toBeVisible()
 })

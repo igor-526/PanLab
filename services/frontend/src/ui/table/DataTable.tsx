@@ -5,6 +5,7 @@ import type { TableData, Column, Row, Value } from '@/types/table'
 import { Cell, styleFor, Hint } from './Cell'
 
 interface Props extends TableData {
+  busy?: boolean
   caption: string
   rowLabel: (row: Row) => string
   rowActions: (row: Row) => ReactNode
@@ -48,17 +49,22 @@ function Actions({
   show,
   toggle,
   header = false,
+  busy = false,
 }: {
   label: string
   children: ReactNode
   show?: boolean
   toggle?: (open: boolean) => void
   header?: boolean
+  busy?: boolean
 }) {
+  const [open, setOpen] = useState(false)
+  if (busy && open) setOpen(false)
   return (
-    <Menu.Root open={show} onOpenChange={toggle}>
+    <Menu.Root open={!busy && (show ?? open)} onOpenChange={toggle ?? setOpen}>
       <Menu.Trigger
         aria-label={label}
+        disabled={busy}
         className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground -outline-offset-2 hover:bg-accent"
       >
         {header ? <ChevronDown size={17} /> : <Ellipsis size={18} />}
@@ -85,6 +91,7 @@ export function DataTable({
   columns,
   rows,
   caption,
+  busy = false,
   rowLabel,
   rowActions,
   columnActions,
@@ -98,6 +105,11 @@ export function DataTable({
     () => window.matchMedia?.(desktop)?.matches ?? false,
   )
   const [menu, setMenu] = useState<string>()
+  const [wasBusy, setWasBusy] = useState(busy)
+  if (wasBusy !== busy) {
+    setWasBusy(busy)
+    if (busy) setMenu(undefined)
+  }
   const width = columns.length === 1 ? '100%' : 'clamp(9rem,41vw,16rem)'
   let pinned = 0
   const layout = columns.map((column, i) => {
@@ -120,7 +132,13 @@ export function DataTable({
         aria-label={caption}
         tabIndex={0}
       >
-        <table className="w-full table-fixed border-separate border-spacing-0" aria-label={caption}>
+        <table
+          className={
+            'w-full table-fixed border-separate border-spacing-0' + (busy ? ' opacity-55' : '')
+          }
+          aria-label={caption}
+          aria-busy={busy}
+        >
           <thead>
             <tr>
               {columns.map((c, i) => (
@@ -128,10 +146,12 @@ export function DataTable({
                   key={c.uuid}
                   className="border-r bg-muted p-0 last:border-r-0"
                   style={layout[i]}
-                  draggable={mouse && c.movable}
-                  onDragStart={(e) => e.dataTransfer.setData('text/plain', c.uuid)}
+                  draggable={!busy && mouse && c.movable}
+                  onDragStart={(e) => {
+                    if (!busy) e.dataTransfer.setData('text/plain', c.uuid)
+                  }}
                   onDragOver={(e) => {
-                    if (mouse && c.movable) e.preventDefault()
+                    if (!busy && mouse && c.movable) e.preventDefault()
                   }}
                   onDrop={(e) => {
                     e.preventDefault()
@@ -139,14 +159,14 @@ export function DataTable({
                       .filter((column) => column.movable)
                       .map((column) => column.uuid)
                     const id = e.dataTransfer.getData('text/plain')
-                    if (!mouse || !ids.includes(id) || id === c.uuid || !c.movable) return
+                    if (busy || !mouse || !ids.includes(id) || id === c.uuid || !c.movable) return
                     const target = ids.indexOf(c.uuid)
                     ids.splice(ids.indexOf(id), 1)
                     ids.splice(target, 0, id)
                     order(ids)
                   }}
                   onContextMenu={(e) => {
-                    if (c.configurable) {
+                    if (!busy && c.configurable) {
                       e.preventDefault()
                       setMenu(c.uuid)
                     }
@@ -180,6 +200,7 @@ export function DataTable({
                     </Hint>
                     {c.configurable && (
                       <Actions
+                        busy={busy}
                         label={'Меню колонки ' + c.title}
                         show={menu === c.uuid}
                         toggle={(open) => setMenu(open ? c.uuid : undefined)}
@@ -218,6 +239,7 @@ export function DataTable({
                     <div className="flex items-center">
                       <Cell
                         column={c}
+                        disabled={busy}
                         value={row.values[c.key]!}
                         issue={row.formula_issues[c.key]}
                         refresh={refresh}
@@ -228,7 +250,9 @@ export function DataTable({
                         }
                       />
                       {i === 0 && (
-                        <Actions label={'Меню строки ' + rowLabel(row)}>{rowActions(row)}</Actions>
+                        <Actions busy={busy} label={'Меню строки ' + rowLabel(row)}>
+                          {rowActions(row)}
+                        </Actions>
                       )}
                     </div>
                   </td>

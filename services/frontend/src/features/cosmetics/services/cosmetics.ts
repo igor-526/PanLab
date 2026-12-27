@@ -83,9 +83,9 @@ const cosmetics = table
     })
   })
 export type CosmeticsTable = z.infer<typeof cosmetics>
-/** Без фильтра и сортировки используется простой GET, иначе универсальный запрос. */
+/** Без поиска, фильтра, сортировки и итогов используется GET. */
 export function readTable(spec?: TableQuerySpec, offset = 0, workspace?: string) {
-  if (spec && (spec.filter.groups.length || spec.sort.length || spec.totals?.length))
+  if (spec && (spec.search || spec.filter.groups.length || spec.sort.length || spec.totals?.length))
     return request(inWorkspace(path + '/query', workspace), cosmetics, {
       ...spec,
       pagination: { limit: pageSize, offset },

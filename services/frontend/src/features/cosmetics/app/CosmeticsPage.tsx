@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Plus,
   Columns3,
@@ -8,7 +8,9 @@ import {
   ArrowUpDown,
   ListFilter,
   FilterX,
+  LoaderCircle,
 } from 'lucide-react'
+import { Input } from '@/ui/primitives/Input'
 import { Button } from '@/ui/primitives/Button'
 import { IconButton } from '@/ui/primitives/IconButton'
 import { DataTable, Action } from '@/ui/table/DataTable'
@@ -41,13 +43,15 @@ export function CosmeticsPage({
   const [operation, setOperation] = useState<Operation>()
   // Применённый запрос уходит на сервер, черновики живут, пока открыта страница, и переживают закрытие панелей.
   const [applied, setApplied] = useState<TableQuerySpec>(emptySpec)
+  const [search, setSearch] = useState('')
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(searchTimer.current), [])
   const [filterDraft, setFilterDraft] = useState<GroupDraft[]>(() => [firstGroup()])
   const [sortDraft, setSortDraft] = useState<SortDraft[]>([])
   const [drawer, setDrawer] = useState<'filter' | 'sort'>()
   const [drawerError, setDrawerError] = useState<string>()
   const [totalRules, setTotalRules] = useState<TotalRule[]>([])
-  // Итоги нужны серверу только при фильтре: без него запрос их отклоняет.
-  const filtered = applied.filter.groups.length > 0
+  const filtered = !!applied.search || applied.filter.groups.length > 0
   const { query, data, change, unavailable } = useCosmetics(
     filtered && totalRules.length ? { ...applied, totals: totalRules } : applied,
     workspace,
@@ -55,17 +59,20 @@ export function CosmeticsPage({
   useEffect(() => {
     if (unavailable) onUnavailable?.()
   }, [unavailable, onUnavailable])
+  const busy = query.isFetching || change.isPending
   const refresh = () => void query.refetch()
   const more = useNearEnd<HTMLDivElement>(
     () => void query.fetchNextPage(),
-    query.hasNextPage && !query.isFetchingNextPage && !query.isError,
+    query.hasNextPage && !busy && !query.isError,
     data?.rows.length,
   )
   function open(op: Operation) {
+    if (busy) return
     change.reset()
     setOperation(op)
   }
   function submit(cmd: Command) {
+    if (busy) return
     change.mutate(cmd, { onSuccess: () => setOperation(undefined) })
   }
   function toggle(kind: 'filter' | 'sort', show: boolean) {
@@ -75,16 +82,25 @@ export function CosmeticsPage({
   function applyFilter() {
     const built = buildFilter(filterDraft, data?.columns ?? [])
     if (!built.ok) return setDrawerError(built.error)
-    setApplied({ ...applied, filter: { groups: built.value } })
+    setApplied((spec) => ({ ...spec, filter: { groups: built.value } }))
     toggle('filter', false)
   }
   function applySort() {
     const built = buildSort(sortDraft, data?.columns ?? [])
     if (!built.ok) return setDrawerError(built.error)
-    setApplied({ ...applied, sort: built.value })
+    setApplied((spec) => ({ ...spec, sort: built.value }))
     toggle('sort', false)
   }
+  function scheduleSearch(value: string) {
+    setSearch(value)
+    clearTimeout(searchTimer.current)
+    searchTimer.current = setTimeout(() => {
+      setApplied((spec) => ({ ...spec, search: value || undefined }))
+    }, 1000)
+  }
   function reset() {
+    clearTimeout(searchTimer.current)
+    setSearch('')
     setApplied(emptySpec)
     setTotalRules([])
     setFilterDraft([firstGroup()])
@@ -92,7 +108,7 @@ export function CosmeticsPage({
   }
   const error =
     query.error ?? (change.variables?.action !== 'save' && !operation ? change.error : null)
-  const active = applied.filter.groups.length > 0 || applied.sort.length > 0
+  const active = filtered || applied.sort.length > 0
   return (
     <section className="grid min-w-0 grid-cols-1 gap-5 px-3 py-5 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center gap-3">
@@ -107,33 +123,49 @@ export function CosmeticsPage({
             </span>
           )}
         </h1>
-        {data && (
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            <Button className="grow px-2 sm:px-4" onClick={() => open({ kind: 'row' })}>
-              <Plus />
-              Добавить средство
-            </Button>
-            <Button
-              className="grow px-2 sm:px-4"
-              variant="outline"
-              onClick={() => open({ kind: 'column' })}
-            >
-              <Columns3 />
-              Добавить колонку
-            </Button>
-            <IconButton label="Сортировка" onClick={() => toggle('sort', true)}>
-              <ArrowUpDown />
-            </IconButton>
-            <IconButton label="Фильтрация" onClick={() => toggle('filter', true)}>
-              <ListFilter />
-            </IconButton>
-            <IconButton label="Сбросить фильтры и сортировку" onClick={reset}>
-              <FilterX />
-            </IconButton>
-          </div>
-        )}
+        <Input
+          type="search"
+          aria-label="Поиск по наименованию"
+          placeholder="Поиск по наименованию"
+          className="w-full sm:w-56"
+          value={search}
+          onChange={(event) => scheduleSearch(event.target.value)}
+        />
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          <Button
+            className="grow px-2 sm:px-4"
+            disabled={busy || !data}
+            onClick={() => open({ kind: 'row' })}
+          >
+            <Plus />
+            Добавить средство
+          </Button>
+          <Button
+            className="grow px-2 sm:px-4"
+            variant="outline"
+            disabled={busy || !data}
+            onClick={() => open({ kind: 'column' })}
+          >
+            <Columns3 />
+            Добавить колонку
+          </Button>
+          <IconButton label="Сортировка" onClick={() => toggle('sort', true)}>
+            <ArrowUpDown />
+          </IconButton>
+          <IconButton label="Фильтрация" onClick={() => toggle('filter', true)}>
+            <ListFilter />
+          </IconButton>
+          <IconButton label="Сбросить фильтры и сортировку" onClick={reset}>
+            <FilterX />
+          </IconButton>
+        </div>
       </div>
-      {query.isPending && <p role="status">Загрузка средств…</p>}
+      {busy && (
+        <p role="status" className="flex items-center gap-2 text-muted-foreground">
+          <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />
+          {change.isPending ? 'Сохранение…' : 'Загрузка средств…'}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-destructive">
           {error.message}{' '}
@@ -146,6 +178,7 @@ export function CosmeticsPage({
         <>
           <DataTable
             {...data}
+            busy={busy}
             caption="Коллекция средств"
             rowLabel={(row) => String(row.values.name)}
             rowActions={(row) => (
@@ -190,10 +223,15 @@ export function CosmeticsPage({
                 </Action>
               </>
             )}
-            pin={(c) => change.mutate({ action: 'pin', uuid: c.uuid, pinned: !c.pinned })}
-            order={(uuids) => change.mutate({ action: 'order', uuids })}
+            pin={(c) => {
+              if (!busy) change.mutate({ action: 'pin', uuid: c.uuid, pinned: !c.pinned })
+            }}
+            order={(uuids) => {
+              if (!busy) change.mutate({ action: 'order', uuids })
+            }}
             refresh={refresh}
             save={async (row, c, value) => {
+              if (busy) throw new Error('Дождитесь обновления таблицы')
               if (
                 c.key === 'name' &&
                 (!String(value ?? '').trim() || [...String(value)].length > 255)
@@ -216,7 +254,6 @@ export function CosmeticsPage({
             />
           )}
           <div ref={more} aria-hidden className="h-px" />
-          {query.isFetchingNextPage && <p role="status">Загрузка следующих средств…</p>}
           {!data.rows.length && (
             <div className="mx-auto max-w-sm py-12 text-center">
               <h3>{active ? 'Ничего не найдено' : 'Пока нет средств'}</h3>
@@ -227,34 +264,34 @@ export function CosmeticsPage({
               </p>
             </div>
           )}
-          <FilterDrawer
-            open={drawer === 'filter'}
-            onOpenChange={(show) => toggle('filter', show)}
-            columns={data.columns}
-            draft={filterDraft}
-            change={setFilterDraft}
-            clear={() => {
-              setFilterDraft([firstGroup()])
-              setDrawerError(undefined)
-            }}
-            apply={applyFilter}
-            error={drawerError}
-          />
-          <SortDrawer
-            open={drawer === 'sort'}
-            onOpenChange={(show) => toggle('sort', show)}
-            columns={data.columns}
-            draft={sortDraft}
-            change={setSortDraft}
-            clear={() => {
-              setSortDraft([])
-              setDrawerError(undefined)
-            }}
-            apply={applySort}
-            error={drawerError}
-          />
         </>
       )}
+      <FilterDrawer
+        open={drawer === 'filter'}
+        onOpenChange={(show) => toggle('filter', show)}
+        columns={data?.columns ?? []}
+        draft={filterDraft}
+        change={setFilterDraft}
+        clear={() => {
+          setFilterDraft([firstGroup()])
+          setDrawerError(undefined)
+        }}
+        apply={applyFilter}
+        error={drawerError}
+      />
+      <SortDrawer
+        open={drawer === 'sort'}
+        onOpenChange={(show) => toggle('sort', show)}
+        columns={data?.columns ?? []}
+        draft={sortDraft}
+        change={setSortDraft}
+        clear={() => {
+          setSortDraft([])
+          setDrawerError(undefined)
+        }}
+        apply={applySort}
+        error={drawerError}
+      />
       {operation && data && (
         <SheetDialog
           op={operation}
@@ -264,7 +301,7 @@ export function CosmeticsPage({
             const result = await query.refetch({ throwOnError: true })
             return result.data!.pages.at(-1)!
           }}
-          busy={change.isPending}
+          busy={busy}
           error={change.error?.message}
           submit={submit}
           close={() => {

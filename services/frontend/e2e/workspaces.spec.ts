@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 const api = '/api/workspaces'
 const table = '/api/cosmetics'
 const names = (page: Page) => page.getByRole('combobox', { name: 'Воркспейс', exact: true })
-const manage = (page: Page) => page.getByRole('button', { name: 'Управление воркспейсами' })
+const manage = (page: Page) => names(page).selectOption({ label: 'Управление воркспейсами' })
 const manager = (page: Page) => page.getByRole('dialog', { name: 'Воркспейсы' })
 const selected = (page: Page) => new URL(page.url()).searchParams.get('workspace')
 
@@ -27,9 +27,10 @@ test('вкладки сохраняют выбранную таблицу, ос�
   context,
   browser,
 }) => {
+  test.skip(test.info().project.name === 'mobile', 'На телефоне селектор проверяется в профиле')
   const credentials = await register(page)
   const first = selected(page)!
-  await manage(page).click()
+  await manage(page)
   await expect(manager(page).getByRole('button', { name: 'Удалить' })).toBeDisabled()
   await expect(manager(page).getByText('Последний воркспейс удалить нельзя.')).toBeVisible()
   await manager(page).getByRole('button', { name: 'Создать воркспейс' }).click()
@@ -41,7 +42,7 @@ test('вкладки сохраняют выбранную таблицу, ос�
   expect(second).not.toBe(first)
   await expect(page.getByText('Пока нет средств')).toBeVisible()
 
-  await manage(page).click()
+  await manage(page)
   const work = manager(page).getByRole('listitem').filter({ hasText: 'Работа' })
   await work.getByRole('button', { name: 'Переименовать' }).click()
   await manager(page).getByLabel('Название').fill('Поездки')
@@ -68,7 +69,7 @@ test('вкладки сохраняют выбранную таблицу, ос�
   expect(selected(writing)).toBe(first)
   await writing.getByRole('button', { name: 'Отменить переход' }).click()
   await expect(input).toHaveValue('Крем для рук')
-  await manage(writing).click()
+  await manage(writing)
   await expect(writing.getByRole('alert')).toContainText('Сохраните или отмените правки')
   await expect(manager(writing)).toBeHidden()
   await expect(input).toHaveValue('Крем для рук')
@@ -86,12 +87,12 @@ test('вкладки сохраняют выбранную таблицу, ос�
   })
   await input.press('Enter')
   await expect.poll(() => seen).toBe(first)
-  await manage(writing).click()
+  await manage(writing)
   await expect(writing.getByRole('alert')).toContainText('Дождитесь завершения сохранения')
   await expect(manager(writing)).toBeHidden()
   await writing.getByRole('button', { name: 'Отменить переход' }).click()
 
-  await manage(page).click()
+  await manage(page)
   await manager(page)
     .getByRole('listitem')
     .filter({ hasText: 'Поездки' })
@@ -169,11 +170,19 @@ test('вкладки сохраняют выбранную таблицу, ос�
   await writing.goto(articleUrl)
   await expect(writing.getByRole('heading', { name: 'Заметка' })).toBeVisible()
   await expect(writing.getByText('Общий текст статьи')).toBeVisible()
+  await names(writing).selectOption(second)
+  await expect.poll(() => selected(writing)).toBe(second)
+  expect(new URL(writing.url()).searchParams.get('article')).toBe(uuid)
+  await expect(writing.getByRole('heading', { name: 'Заметка' })).toBeVisible()
+  await writing.getByRole('link', { name: 'Косметика' }).click()
+  await expect(writing.getByText('Пока нет средств')).toBeVisible()
+  await expect(writing.getByRole('searchbox')).toHaveValue('')
+  await writing.goto(articleUrl)
   const stale = await context.newPage()
   await stale.goto('/cosmetics?workspace=' + second)
   await expect(stale.getByText('Пока нет средств')).toBeVisible()
 
-  await manage(page).click()
+  await manage(page)
   await manager(page)
     .getByRole('listitem')
     .filter({ hasText: 'Поездки' })
@@ -221,4 +230,29 @@ test('параллельные удаления и назначение оста
     expect(workspaces[0]?.is_primary).toBe(true)
     if (workspaces[0].uuid !== first) break
   }
+})
+
+test('мобильный профиль выбирает воркспейс для следующего открытия таблицы', async ({ page }) => {
+  test.skip(test.info().project.name !== 'mobile', 'Мобильная навигация')
+  await register(page)
+  const first = selected(page)
+  expect(first).toBeTruthy()
+  const response = await page.request.post(api, { data: { name: 'Телефон' } })
+  expect(response.status()).toBe(200)
+  const { uuid: second } = await response.json()
+  expect(await names(page).count()).toBe(0)
+  await page.getByRole('searchbox').fill('^крем')
+  await page.getByRole('link', { name: /^Профиль/ }).tap()
+  await expect(page.getByRole('heading', { name: 'Воркспейсы' })).toBeVisible()
+  await manage(page)
+  await expect(manager(page)).toBeVisible()
+  expect(selected(page)).toBe(first)
+  await manager(page).getByRole('button', { name: 'Готово' }).tap()
+  await names(page).selectOption(second)
+  await expect(page.getByRole('heading', { name: 'Профиль' })).toBeVisible()
+  await expect.poll(() => selected(page)).toBe(second)
+  await page.getByRole('link', { name: 'Косметика' }).tap()
+  await expect(page.getByText('Пока нет средств')).toBeVisible()
+  await expect(page.getByRole('searchbox')).toHaveValue('')
+  expect(selected(page)).toBe(second)
 })

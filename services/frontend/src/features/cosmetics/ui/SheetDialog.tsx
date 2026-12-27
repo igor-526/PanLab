@@ -136,6 +136,7 @@ export function SheetDialog({ op, workspace, busy, close, submit, table, refresh
   })
   return (
     <Dialog.Root
+      modal={!busy}
       open
       onOpenChange={(open) => {
         if (!busy && !open) close()
@@ -163,304 +164,308 @@ export function SheetDialog({ op, workspace, busy, close, submit, table, refresh
                 ? 'Остальные данные можно заполнить в таблице.'
                 : 'Ключ формируется по названию автоматически.'}
           </Dialog.Description>
-          <form onSubmit={confirm} className="mt-5 grid grid-cols-1 gap-4">
-            {op.kind !== 'delete' && (
-              <div className={showSettings ? 'grid gap-3 sm:grid-cols-2' : ''}>
-                <div>
-                  <label>
-                    {op.kind === 'row' ? 'Наименование' : 'Название'}
-                    <Input
-                      {...register('title', { validate: (v) => !!v.trim() || 'Введите название' })}
-                      maxLength={255}
-                      aria-invalid={!!errors.title}
-                    />
-                  </label>
-                  {op.kind === 'column' && (
-                    <div
-                      className="mt-1 text-xs wrap-anywhere text-muted-foreground"
-                      aria-live="polite"
-                    >
-                      Ключ <code>{preview.data?.key ?? (preview.isFetching ? '…' : '—')}</code>
-                      {preview.error?.message}
-                    </div>
+          <form onSubmit={confirm} className="mt-5">
+            <fieldset disabled={busy} className="grid grid-cols-1 gap-4">
+              {op.kind !== 'delete' && (
+                <div className={showSettings ? 'grid gap-3 sm:grid-cols-2' : ''}>
+                  <div>
+                    <label>
+                      {op.kind === 'row' ? 'Наименование' : 'Название'}
+                      <Input
+                        {...register('title', {
+                          validate: (v) => !!v.trim() || 'Введите название',
+                        })}
+                        maxLength={255}
+                        aria-invalid={!!errors.title}
+                      />
+                    </label>
+                    {op.kind === 'column' && (
+                      <div
+                        className="mt-1 text-xs wrap-anywhere text-muted-foreground"
+                        aria-live="polite"
+                      >
+                        Ключ <code>{preview.data?.key ?? (preview.isFetching ? '…' : '—')}</code>
+                        {preview.error?.message}
+                      </div>
+                    )}
+                  </div>
+                  {showSettings && (
+                    <>
+                      <label>
+                        {formula ? 'Тип результата' : 'Тип'}
+                        <select
+                          className={select}
+                          {...register('type', { onChange: draft.resetPreview })}
+                          disabled={!!column}
+                        >
+                          {fieldType.options
+                            .filter((type) => !formula || type !== 'dictionary')
+                            .map((type) => (
+                              <option key={type} value={type}>
+                                {typeLabels[type]}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <label>
+                        Способ заполнения
+                        <select
+                          className={select}
+                          {...register('mode', {
+                            onChange: (e) => {
+                              if (e.target.value === 'formula' && type === 'dictionary')
+                                setValue('type', 'text')
+                              draft.resetPreview()
+                            },
+                          })}
+                          disabled={!!column}
+                        >
+                          <option value="manual">Вручную</option>
+                          <option value="formula">Формула</option>
+                        </select>
+                      </label>
+                    </>
                   )}
                 </div>
-                {showSettings && (
-                  <>
-                    <label>
-                      {formula ? 'Тип результата' : 'Тип'}
-                      <select
-                        className={select}
-                        {...register('type', { onChange: draft.resetPreview })}
-                        disabled={!!column}
-                      >
-                        {fieldType.options
-                          .filter((type) => !formula || type !== 'dictionary')
-                          .map((type) => (
-                            <option key={type} value={type}>
-                              {typeLabels[type]}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <label>
-                      Способ заполнения
-                      <select
-                        className={select}
-                        {...register('mode', {
-                          onChange: (e) => {
-                            if (e.target.value === 'formula' && type === 'dictionary')
-                              setValue('type', 'text')
-                            draft.resetPreview()
-                          },
-                        })}
-                        disabled={!!column}
-                      >
-                        <option value="manual">Вручную</option>
-                        <option value="formula">Формула</option>
-                      </select>
-                    </label>
-                  </>
-                )}
-              </div>
-            )}
-            {formula && (
-              <FormulaEditor
-                field={register('expression', {
-                  validate: (value) => {
-                    if (!formula) return true
-                    if (!value.trim()) return 'Введите формулу'
+              )}
+              {formula && (
+                <FormulaEditor
+                  field={register('expression', {
+                    validate: (value) => {
+                      if (!formula) return true
+                      if (!value.trim()) return 'Введите формулу'
+                      return (
+                        Array.from(value).length <= formulaLength ||
+                        'Формула не может превышать 32 768 символов'
+                      )
+                    },
+                    onChange: draft.resetPreview,
+                  })}
+                  issue={errors.expression?.message}
+                  draft={draft}
+                  check={() =>
+                    void trigger('expression').then((valid) => {
+                      if (valid) draft.check()
+                    })
+                  }
+                  insert={(reference) => {
+                    const next = expression ? expression + ' ' + reference : reference
+                    setValue('expression', next, { shouldValidate: true })
+                    setFocus('expression')
+                    draft.resetPreview()
+                  }}
+                  busy={busy}
+                />
+              )}
+              {showSettings && type === 'dictionary' && (
+                <fieldset className="grid min-w-0 gap-3 rounded-xl border p-3">
+                  <legend className="px-1 font-semibold">Справочник</legend>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="size-5 accent-primary"
+                      {...register('multiple')}
+                    />
+                    Разрешить несколько значений
+                  </label>
+                  <p className="text-sm text-muted-foreground">
+                    Пустая ячейка показывает «Не выбрано».
+                  </p>
+                  {fields.map((field, index) => {
+                    const issue = errors.options?.[index]?.label?.message
+                    const label = 'Вариант ' + (index + 1)
                     return (
-                      Array.from(value).length <= formulaLength ||
-                      'Формула не может превышать 32 768 символов'
-                    )
-                  },
-                  onChange: draft.resetPreview,
-                })}
-                issue={errors.expression?.message}
-                draft={draft}
-                check={() =>
-                  void trigger('expression').then((valid) => {
-                    if (valid) draft.check()
-                  })
-                }
-                insert={(reference) => {
-                  const next = expression ? expression + ' ' + reference : reference
-                  setValue('expression', next, { shouldValidate: true })
-                  setFocus('expression')
-                  draft.resetPreview()
-                }}
-                busy={busy}
-              />
-            )}
-            {showSettings && type === 'dictionary' && (
-              <fieldset className="grid min-w-0 gap-3 rounded-xl border p-3">
-                <legend className="px-1 font-semibold">Справочник</legend>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-primary"
-                    {...register('multiple')}
-                  />
-                  Разрешить несколько значений
-                </label>
-                <p className="text-sm text-muted-foreground">
-                  Пустая ячейка показывает «Не выбрано».
-                </p>
-                {fields.map((field, index) => {
-                  const issue = errors.options?.[index]?.label?.message
-                  const label = 'Вариант ' + (index + 1)
-                  return (
-                    <div className="grid gap-1" key={field.id}>
-                      <div className="flex min-w-0 items-center gap-1">
-                        <Input
-                          {...register(`options.${index}.label`, {
-                            onChange: () => clearErrors('options'),
-                          })}
-                          aria-label={label}
-                          aria-invalid={!!issue}
-                          aria-describedby={issue ? field.id : undefined}
-                          placeholder={label}
-                        />
-                        <Button
-                          variant="ghost"
-                          className="shrink-0 px-2"
-                          type="button"
-                          aria-label={'Поднять вариант ' + (index + 1)}
-                          disabled={index === 0}
-                          onClick={() => {
-                            clearErrors('options')
-                            move(index, index - 1)
-                          }}
-                        >
-                          <ArrowUp />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          className="shrink-0 px-2"
-                          type="button"
-                          aria-label={'Опустить вариант ' + (index + 1)}
-                          disabled={index === fields.length - 1}
-                          onClick={() => {
-                            clearErrors('options')
-                            move(index, index + 1)
-                          }}
-                        >
-                          <ArrowDown />
-                        </Button>
-                        <Button
-                          variant="danger"
-                          className="shrink-0 px-2"
-                          type="button"
-                          aria-label={'Удалить вариант ' + (index + 1)}
-                          onClick={() => {
-                            clearErrors('options')
-                            remove(index)
-                          }}
-                        >
-                          <Trash2 />
-                        </Button>
+                      <div className="grid gap-1" key={field.id}>
+                        <div className="flex min-w-0 items-center gap-1">
+                          <Input
+                            {...register(`options.${index}.label`, {
+                              onChange: () => clearErrors('options'),
+                            })}
+                            aria-label={label}
+                            aria-invalid={!!issue}
+                            aria-describedby={issue ? field.id : undefined}
+                            placeholder={label}
+                          />
+                          <Button
+                            variant="ghost"
+                            className="shrink-0 px-2"
+                            type="button"
+                            aria-label={'Поднять вариант ' + (index + 1)}
+                            disabled={index === 0}
+                            onClick={() => {
+                              clearErrors('options')
+                              move(index, index - 1)
+                            }}
+                          >
+                            <ArrowUp />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="shrink-0 px-2"
+                            type="button"
+                            aria-label={'Опустить вариант ' + (index + 1)}
+                            disabled={index === fields.length - 1}
+                            onClick={() => {
+                              clearErrors('options')
+                              move(index, index + 1)
+                            }}
+                          >
+                            <ArrowDown />
+                          </Button>
+                          <Button
+                            variant="danger"
+                            className="shrink-0 px-2"
+                            type="button"
+                            aria-label={'Удалить вариант ' + (index + 1)}
+                            onClick={() => {
+                              clearErrors('options')
+                              remove(index)
+                            }}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </div>
+                        {issue && (
+                          <p id={field.id} role="alert" className="text-sm text-destructive">
+                            {issue}
+                          </p>
+                        )}
                       </div>
-                      {issue && (
-                        <p id={field.id} role="alert" className="text-sm text-destructive">
-                          {issue}
+                    )
+                  })}
+                  <Button
+                    variant="outline"
+                    className="justify-self-start"
+                    type="button"
+                    onClick={() => append({ label: '' })}
+                  >
+                    <Plus />
+                    Добавить вариант
+                  </Button>
+                  {(removed || narrowed) && (
+                    <div role="status" className="grid gap-1 rounded-lg bg-accent p-3 text-sm">
+                      {removed && (
+                        <p>При сохранении ячейки с удалёнными вариантами будут очищены целиком.</p>
+                      )}
+                      {narrowed && (
+                        <p>
+                          При сохранении в остальных ячейках с несколькими вариантами останется
+                          первый по порядку справочника.
                         </p>
                       )}
                     </div>
-                  )
-                })}
-                <Button
-                  variant="outline"
-                  className="justify-self-start"
-                  type="button"
-                  onClick={() => append({ label: '' })}
-                >
-                  <Plus />
-                  Добавить вариант
-                </Button>
-                {(removed || narrowed) && (
-                  <div role="status" className="grid gap-1 rounded-lg bg-accent p-3 text-sm">
-                    {removed && (
-                      <p>При сохранении ячейки с удалёнными вариантами будут очищены целиком.</p>
-                    )}
-                    {narrowed && (
-                      <p>
-                        При сохранении в остальных ячейках с несколькими вариантами останется первый
-                        по порядку справочника.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </fieldset>
-            )}
-            {showSettings && (
-              <>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {(['header', 'cell'] as const).map((part) => (
-                    <fieldset
-                      key={part}
-                      className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-3"
-                    >
-                      <legend className="px-1 font-semibold">
-                        {part === 'header' ? 'Заголовок' : 'Ячейки'}
-                      </legend>
-                      <label>
-                        Подсказка
-                        <Input placeholder="Текст при наведении" {...register(`${part}.hint`)} />
-                      </label>
-                      <label>
-                        Выравнивание
-                        <select className={select} {...register(`${part}.align`)}>
-                          <option value="left">Слева</option>
-                          <option value="center">По центру</option>
-                          <option value="right">Справа</option>
-                        </select>
-                      </label>
-                      <div className="flex gap-1">
-                        {(
-                          [
-                            ['bold', 'Жирный', Bold],
-                            ['italic', 'Курсив', Italic],
-                            ['underline', 'Подчёркнутый', Underline],
-                          ] as const
-                        ).map(([key, label, Icon]) => (
-                          <label
-                            key={key}
-                            title={label}
-                            className="grid size-11 cursor-pointer place-items-center rounded-lg border has-checked:bg-accent has-focus-visible:ring-2"
-                          >
-                            <input
-                              type="checkbox"
-                              className="sr-only"
-                              aria-label={label}
-                              {...register(`${part}.${key}`)}
-                            />
-                            <Icon size={17} />
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  ))}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  {formula ? (
-                    <p className="text-sm text-muted-foreground">
-                      Расчётные ячейки доступны только для чтения.
-                    </p>
-                  ) : (
-                    <label className="flex items-center gap-2">
-                      <input
-                        className="size-5 accent-primary"
-                        type="checkbox"
-                        {...register('editable')}
-                      />
-                      Разрешить редактирование
-                    </label>
                   )}
-                  <div className="flex items-center gap-2">
-                    <label className="flex items-center gap-2">
-                      Заливка
-                      <input
-                        className="size-10 cursor-pointer"
-                        type="color"
-                        value={fill ?? '#ffffff'}
-                        onChange={(e) => setValue('fill', e.target.value)}
-                      />
-                    </label>
-                    <Button
-                      type="button"
-                      disabled={!fill}
-                      variant="ghost"
-                      onClick={() => setValue('fill', null)}
-                    >
-                      Без заливки
-                    </Button>
+                </fieldset>
+              )}
+              {showSettings && (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {(['header', 'cell'] as const).map((part) => (
+                      <fieldset
+                        key={part}
+                        className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border p-3"
+                      >
+                        <legend className="px-1 font-semibold">
+                          {part === 'header' ? 'Заголовок' : 'Ячейки'}
+                        </legend>
+                        <label>
+                          Подсказка
+                          <Input placeholder="Текст при наведении" {...register(`${part}.hint`)} />
+                        </label>
+                        <label>
+                          Выравнивание
+                          <select className={select} {...register(`${part}.align`)}>
+                            <option value="left">Слева</option>
+                            <option value="center">По центру</option>
+                            <option value="right">Справа</option>
+                          </select>
+                        </label>
+                        <div className="flex gap-1">
+                          {(
+                            [
+                              ['bold', 'Жирный', Bold],
+                              ['italic', 'Курсив', Italic],
+                              ['underline', 'Подчёркнутый', Underline],
+                            ] as const
+                          ).map(([key, label, Icon]) => (
+                            <label
+                              key={key}
+                              title={label}
+                              className="grid size-11 cursor-pointer place-items-center rounded-lg border has-checked:bg-accent has-focus-visible:ring-2"
+                            >
+                              <input
+                                type="checkbox"
+                                className="sr-only"
+                                aria-label={label}
+                                {...register(`${part}.${key}`)}
+                              />
+                              <Icon size={17} />
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                    ))}
                   </div>
-                </div>
-              </>
-            )}
-            {(error || errors.title) && (
-              <p role="alert" className="text-destructive">
-                {error || errors.title?.message}
-              </p>
-            )}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" disabled={busy} onClick={close}>
-                Отмена
-              </Button>
-              <Button
-                variant={op.kind === 'delete' ? 'danger' : 'primary'}
-                disabled={busy || formulaBlocked}
-              >
-                {busy
-                  ? 'Сохранение…'
-                  : op.kind === 'delete'
-                    ? 'Удалить'
-                    : column
-                      ? 'Сохранить'
-                      : 'Создать'}
-              </Button>
-            </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {formula ? (
+                      <p className="text-sm text-muted-foreground">
+                        Расчётные ячейки доступны только для чтения.
+                      </p>
+                    ) : (
+                      <label className="flex items-center gap-2">
+                        <input
+                          className="size-5 accent-primary"
+                          type="checkbox"
+                          {...register('editable')}
+                        />
+                        Разрешить редактирование
+                      </label>
+                    )}
+                    <div className="flex items-center gap-2">
+                      <label className="flex items-center gap-2">
+                        Заливка
+                        <input
+                          className="size-10 cursor-pointer"
+                          type="color"
+                          value={fill ?? '#ffffff'}
+                          onChange={(e) => setValue('fill', e.target.value)}
+                        />
+                      </label>
+                      <Button
+                        type="button"
+                        disabled={!fill}
+                        variant="ghost"
+                        onClick={() => setValue('fill', null)}
+                      >
+                        Без заливки
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
+              {(error || errors.title) && (
+                <p role="alert" className="text-destructive">
+                  {error || errors.title?.message}
+                </p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="ghost" disabled={busy} onClick={close}>
+                  Отмена
+                </Button>
+                <Button
+                  variant={op.kind === 'delete' ? 'danger' : 'primary'}
+                  disabled={busy || formulaBlocked}
+                >
+                  {busy
+                    ? 'Сохранение…'
+                    : op.kind === 'delete'
+                      ? 'Удалить'
+                      : column
+                        ? 'Сохранить'
+                        : 'Создать'}
+                </Button>
+              </div>
+            </fieldset>
           </form>
         </Dialog.Content>
       </Dialog.Portal>

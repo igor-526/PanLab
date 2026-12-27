@@ -9,6 +9,8 @@ import {
   Outlet,
   useNavigate,
   useLocation,
+  retainSearchParams,
+  stripSearchParams,
 } from '@tanstack/react-router'
 import { AuthPage, useSession } from '@/features/auth'
 import { CosmeticsWorkspacePage } from '@/features/cosmetics'
@@ -52,12 +54,13 @@ function Shell() {
 
 const root = createRootRoute({
   component: Shell,
+  validateSearch: z.object({ workspace: z.string().optional().catch(undefined) }),
+  search: { middlewares: [retainSearchParams(['workspace'])] },
   notFoundComponent: () => <Navigate to="/" replace />,
 })
 const cosmeticsRoute = createRoute({
   getParentRoute: () => root,
   path: '/cosmetics',
-  validateSearch: z.object({ workspace: z.string().optional().catch(undefined) }),
   component: function CosmeticsRoute() {
     const { workspace } = cosmeticsRoute.useSearch()
     const navigate = cosmeticsRoute.useNavigate()
@@ -71,8 +74,16 @@ const cosmeticsRoute = createRoute({
 
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/' }),
-  createRoute({ getParentRoute: () => root, path: '/login' }),
-  createRoute({ getParentRoute: () => root, path: '/register' }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/login',
+    search: { middlewares: [stripSearchParams(['workspace'])] },
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/register',
+    search: { middlewares: [stripSearchParams(['workspace'])] },
+  }),
   createRoute({
     getParentRoute: () => root,
     path: '/profile',

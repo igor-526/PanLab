@@ -97,10 +97,15 @@ test('регистрация, профиль, настройки, восстан
   }
   await knowledge.focus()
   await page.keyboard.press('Tab')
+  if (viewport.width >= 768) {
+    await expect(nav.getByRole('combobox', { name: 'Воркспейс' })).toBeFocused()
+    await page.keyboard.press('Tab')
+  }
   await expect(profile).toBeFocused()
   await expect(profile).toHaveCSS('outline-style', 'solid')
+  const workspace = new URL(page.url()).searchParams.get('workspace')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/\/profile$/)
+  await expect(page).toHaveURL(new RegExp('/profile\\?workspace=' + workspace + '$'))
   await expect(input('email')).toHaveValue(address)
   await expect(profile).toHaveAttribute('aria-current', 'page')
   await snapshot('profile')

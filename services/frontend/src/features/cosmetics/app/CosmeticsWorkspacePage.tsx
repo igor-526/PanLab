@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useBlocker } from '@tanstack/react-router'
-import { useIsMutating } from '@tanstack/react-query'
+import { useIsMutating, useQueryClient } from '@tanstack/react-query'
+import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/ui/primitives/Button'
-import { Select } from '@/ui/primitives/Select'
 import { cosmeticsKey } from '../hooks/useCosmetics'
 import { useWorkspaces } from '../hooks/useWorkspaces'
-import { WorkspaceManager, workspaceLabel } from '../ui/WorkspaceManager'
 import { CosmeticsPage } from './CosmeticsPage'
 
 interface Props {
@@ -13,17 +12,18 @@ interface Props {
   selectWorkspace: (uuid: string, replace?: boolean) => void
 }
 
-const hasEditor = () => document.querySelector('[data-table-editor]') !== null
+export const hasTableEditor = () => document.querySelector('[data-table-editor]') !== null
 
 export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
-  const [managing, setManaging] = useState(false)
   const [blocked, setBlocked] = useState(false)
-  const { query, change } = useWorkspaces()
+  const { query } = useWorkspaces()
   const items = query.data?.workspaces
   const primary = items?.find(({ is_primary }) => is_primary)?.uuid
   const selected = items?.some(({ uuid }) => uuid === workspace)
-  const pending = useIsMutating({ mutationKey: cosmeticsKey(workspace) }) > 0
-  const protect = () => pending || hasEditor()
+  const client = useQueryClient()
+  const mutations = { mutationKey: cosmeticsKey(workspace) }
+  const pending = useIsMutating(mutations) > 0
+  const protect = () => client.isMutating(mutations) > 0 || hasTableEditor()
   useBlocker({
     shouldBlockFn: ({ current, next }) => {
       if (current.pathname === next.pathname && current.search.workspace === next.search.workspace)
@@ -50,7 +50,8 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
         <Button onClick={onUnavailable}>Повторить</Button>
       </div>
     ) : (
-      <p role="status" className="px-3 py-5 sm:px-8">
+      <p role="status" className="flex items-center gap-2 px-3 py-5 text-muted-foreground sm:px-8">
+        <LoaderCircle aria-hidden className="size-5 motion-safe:animate-spin" />
         Загрузка воркспейсов…
       </p>
     )
@@ -58,42 +59,6 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
 
   return (
     <>
-      <div className="flex flex-wrap items-end gap-2 px-3 pt-5 sm:px-8">
-        <label className="min-w-0 max-w-full sm:w-64">
-          Воркспейс
-          <Select
-            data-workspace-switch
-            value={selected ? workspace : ''}
-            onChange={(event) => selectWorkspace(event.target.value)}
-          >
-            {!selected && (
-              <option value="" disabled>
-                Выберите воркспейс
-              </option>
-            )}
-            {items.map((item) => (
-              <option key={item.uuid} value={item.uuid}>
-                {workspaceLabel(item)}
-              </option>
-            ))}
-          </Select>
-        </label>
-        <Button
-          data-workspace-switch
-          variant="outline"
-          onClick={() => {
-            if (protect()) {
-              setBlocked(true)
-              return
-            }
-            setBlocked(false)
-            change.reset()
-            setManaging(true)
-          }}
-        >
-          Управление воркспейсами
-        </Button>
-      </div>
       {blocked && (
         <div
           role="alert"
@@ -117,26 +82,6 @@ export function CosmeticsWorkspacePage({ workspace, selectWorkspace }: Props) {
             {primary && <Button onClick={() => selectWorkspace(primary)}>Открыть основной</Button>}
           </div>
         )
-      )}
-      {managing && (
-        <WorkspaceManager
-          items={items}
-          busy={change.isPending}
-          error={change.error?.message}
-          reset={change.reset}
-          close={() => setManaging(false)}
-          submit={(cmd, done) =>
-            change.mutate(cmd, {
-              onSuccess: (result) => {
-                done?.()
-                if (cmd.action === 'create' && result) {
-                  setManaging(false)
-                  selectWorkspace(result.uuid)
-                }
-              },
-            })
-          }
-        />
       )}
     </>
   )

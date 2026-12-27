@@ -7,6 +7,7 @@ import { Button } from '@/ui/primitives/Button'
 type Selection = string[] | null
 interface Props {
   column: Dictionary
+  disabled?: boolean
   selected: Selection
   save: (value: Value) => Promise<void>
   refresh: () => void
@@ -17,6 +18,7 @@ interface Props {
 export function DictionaryEditor({
   column,
   selected,
+  disabled,
   save,
   refresh,
   trigger,
@@ -59,7 +61,7 @@ export function DictionaryEditor({
   }
 
   async function apply(next: string[]) {
-    if (sending.current) return
+    if (disabled || sending.current) return
     const set = new Set(next)
     if ((selected?.length ?? 0) === set.size && selected?.every((id) => set.has(id)) !== false) {
       close()
@@ -94,7 +96,7 @@ export function DictionaryEditor({
     <Popover.Root
       open={draft !== undefined && !busy}
       onOpenChange={(open) => {
-        if (sending.current) return
+        if (sending.current || (open && disabled)) return
         if (open) {
           setDraftLabels(Object.fromEntries(column.options.map(({ uuid, label }) => [uuid, label])))
           setDraft(selected ?? [])
@@ -102,7 +104,12 @@ export function DictionaryEditor({
       }}
     >
       {decorateTrigger(
-        <Popover.Trigger asChild aria-disabled={busy} aria-busy={busy}>
+        <Popover.Trigger
+          asChild
+          aria-disabled={disabled || busy}
+          aria-busy={busy}
+          tabIndex={disabled ? -1 : undefined}
+        >
           {trigger}
         </Popover.Trigger>,
       )}
@@ -163,6 +170,7 @@ export function DictionaryEditor({
                     type="button"
                     variant={active ? 'secondary' : 'ghost'}
                     aria-pressed={active}
+                    disabled={disabled}
                     className="w-full justify-start px-2 text-left wrap-anywhere"
                     onClick={(event) => {
                       if (!column.multiple) void apply(active ? [] : [uuid])
@@ -199,6 +207,7 @@ export function DictionaryEditor({
                     type="button"
                     variant="ghost"
                     className="px-2 underline"
+                    disabled={disabled}
                     onClick={() => void apply(draft ?? [])}
                   >
                     Повторить

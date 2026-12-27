@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { LogOut, UserRound, LockKeyhole, Palette, Plug } from 'lucide-react'
+import { WorkspaceSelector } from '@/features/cosmetics'
 import { useSession } from '@/features/auth'
 import type { Profile } from '@/types/api/profile'
 import { ThemePicker } from '@/ui/ThemePicker'
@@ -17,6 +18,10 @@ function ProfileScreen({ profile }: { profile: Profile }) {
     <div className="mx-auto max-w-[816px] px-4 py-6 sm:px-8 sm:py-10">
       <h1 className="mb-6 font-heading text-3xl font-bold">Профиль</h1>
       <div className="grid gap-5">
+        <section className={panel + ' md:hidden'}>
+          <h2 className={heading}>Воркспейсы</h2>
+          <WorkspaceSelector />
+        </section>
         <section className={panel}>
           <h2 className={heading}>
             <UserRound size={20} />

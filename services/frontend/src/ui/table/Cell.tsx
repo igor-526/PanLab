@@ -70,6 +70,7 @@ interface Props {
   column: Column
   value: Value
   issue?: FormulaIssue
+  disabled?: boolean
   onSave?: (value: Value) => Promise<void>
   refresh: () => void
 }
@@ -80,9 +81,11 @@ function Editor({
   save,
   close,
   refresh,
+  disabled,
 }: {
   column: Column
   initial: string
+  disabled?: boolean
   save: Props['onSave']
   close: () => void
   refresh: () => void
@@ -100,7 +103,7 @@ function Editor({
   const sending = useRef(false)
   const [error, setError] = useState('')
   const submit = handleSubmit(async (fields) => {
-    if (sending.current) return
+    if (disabled || sending.current) return
     sending.current = true
     try {
       const raw =
@@ -135,9 +138,10 @@ function Editor({
       )
         form.current.requestSubmit()
     }
+    if (disabled) return
     document.addEventListener('pointerdown', outside, true)
     return () => document.removeEventListener('pointerdown', outside, true)
-  }, [])
+  }, [disabled])
   const calendar = temporal(type)
   const content = (
     <form
@@ -154,7 +158,7 @@ function Editor({
       className={calendar ? 'grid gap-3' : 'w-full bg-card p-1'}
     >
       <fieldset
-        disabled={isSubmitting}
+        disabled={disabled || isSubmitting}
         className={calendar ? 'grid gap-3' : 'flex min-w-0 items-center'}
       >
         {calendar ? (
@@ -226,7 +230,13 @@ function Editor({
 const cellButton =
   'block min-h-12 min-w-0 flex-1 overflow-hidden px-3 py-2 -outline-offset-2 aria-disabled:cursor-default [&:not([aria-disabled=true])]:hover:bg-ring/10'
 
-function DictionaryCell({ column, value, onSave, refresh }: Props & { column: Dictionary }) {
+function DictionaryCell({
+  column,
+  value,
+  onSave,
+  refresh,
+  disabled,
+}: Props & { column: Dictionary }) {
   const selected = Array.isArray(value) ? value : null
   const first = column.options.find(({ uuid }) => selected?.includes(uuid))?.label ?? 'Не выбрано'
   const count = (selected?.length ?? 0) - 1
@@ -258,6 +268,7 @@ function DictionaryCell({ column, value, onSave, refresh }: Props & { column: Di
   return onSave ? (
     <DictionaryEditor
       column={column}
+      disabled={disabled}
       selected={selected}
       save={onSave}
       refresh={refresh}
@@ -318,7 +329,7 @@ export function Cell(props: Props) {
   )
 }
 
-function ScalarCell({ column, value, onSave, refresh }: Props) {
+function ScalarCell({ column, value, onSave, refresh, disabled }: Props) {
   const { type, cell } = column
   const [initial, edit] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -343,6 +354,7 @@ function ScalarCell({ column, value, onSave, refresh }: Props) {
         column={column}
         initial={initial}
         save={onSave}
+        disabled={disabled}
         refresh={refresh}
         close={() => {
           edit(undefined)
@@ -355,7 +367,7 @@ function ScalarCell({ column, value, onSave, refresh }: Props) {
       />
     )
   async function start() {
-    if (!onSave || busy) return
+    if (!onSave || busy || disabled) return
     if (type !== 'boolean') return edit(source(type, value))
     setBusy(true)
     setError('')
@@ -381,7 +393,8 @@ function ScalarCell({ column, value, onSave, refresh }: Props) {
                 ? ', ' + shown
                 : '')
           }
-          aria-disabled={!onSave || busy}
+          disabled={disabled}
+          aria-disabled={!onSave || busy || disabled}
           aria-busy={busy}
           onClick={start}
           className={cellButton}
